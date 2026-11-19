@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.service;
 
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppAddRequest;
 import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
@@ -16,6 +17,15 @@ import java.util.List;
  * @author yeyuchunlan
  */
 public interface AppService extends IService<App> {
+
+    /**
+     * 创建应用
+     *
+     * @param appAddRequest 创建参数
+     * @param loginUser     登录用户
+     * @return 应用id
+     */
+    Long createApp(AppAddRequest appAddRequest, User loginUser);
 
     /**
      * 关联查询app对应的用户信息
@@ -60,4 +70,12 @@ public interface AppService extends IService<App> {
      * @return 部署结果
      */
     String deployApp(Long appId, User loginUser);
+
+    /**
+     * 异步生成应用截图
+     *
+     * @param appId  应用id
+     * @param appUrl 应用url
+     */
+    void generateAppScreenshotAsync(Long appId, String appUrl);
 }
