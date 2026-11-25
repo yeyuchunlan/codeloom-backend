@@ -2,7 +2,7 @@ package com.yeyuchunlan.codeloombackend.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.yeyuchunlan.codeloombackend.ai.tools.FileWriteTool;
+import com.yeyuchunlan.codeloombackend.ai.tools.*;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
@@ -37,6 +37,8 @@ public class AiCodeGeneratorServiceFactory {
 
     @Resource
     private StreamingChatModel reasoningStreamingChatModel;
+    @Resource
+    private ToolManager toolManager;
 
 
 
@@ -77,11 +79,12 @@ public class AiCodeGeneratorServiceFactory {
             case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(reasoningStreamingChatModel)
                     .chatMemoryProvider(memoryId -> chatMemory)
-                    .tools(new FileWriteTool())
+                    .tools(toolManager.getAllTools())
                     .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                             toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()
                     ))
                     .build();
+
             // HTML 和多文件生成使用默认模型
             case HTML, MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
                     .chatModel(chatModel)
