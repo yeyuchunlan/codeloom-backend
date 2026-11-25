@@ -1,11 +1,14 @@
 package com.yeyuchunlan.codeloombackend.core.builder;
 
 import cn.hutool.core.util.RuntimeUtil;
+import com.yeyuchunlan.codeloombackend.model.enums.BuildStageEnum;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Vue 项目构建器
@@ -15,20 +18,48 @@ import java.util.concurrent.TimeUnit;
 public class VueProjectBuilder {
 
     /**
-     * 异步构建项目（不阻塞主流程）
+     * 构建 Vue 项目，并在关键阶段回调构建状态
      *
-     * @param projectPath 项目路径
+     * @param projectPath   项目根目录路径
+     * @param stageListener 构建阶段监听器
+     * @return 构建结果
      */
-    public void buildProjectAsync(String projectPath) {
-        // 在单独的线程中执行构建，避免阻塞主流程
-        Thread.ofVirtual().name("vue-builder-" + System.currentTimeMillis()).start(() -> {
-            try {
-                buildProject(projectPath);
-            } catch (Exception e) {
-                log.error("异步构建 Vue 项目时发生异常: {}", e.getMessage(), e);
-            }
-        });
+    public VueBuildResult buildProject(String projectPath, Consumer<BuildStageEnum> stageListener) {
+        File projectDir = new File(projectPath);
+        if (!projectDir.exists() || !projectDir.isDirectory()) {
+            log.error("项目目录不存在: {}", projectPath);
+            return VueBuildResult.fail("项目目录不存在");
+        }
+        // 检查 package.json 是否存在
+        File packageJson = new File(projectDir, "package.json");
+        if (!packageJson.exists()) {
+            log.error("package.json 文件不存在: {}", packageJson.getAbsolutePath());
+            return VueBuildResult.fail("项目目录或 package.json 不存在");
+        }
+        log.info("开始构建 Vue 项目: {}", projectPath);
+        // 执行 npm install
+        stageListener.accept(BuildStageEnum.INSTALLING);
+        if (!executeNpmInstall(projectDir)) {
+            log.error("npm install 执行失败");
+            return VueBuildResult.fail("依赖安装失败（超时或网络异常）");
+        }
+        // 执行 npm run build
+        stageListener.accept(BuildStageEnum.BUILDING);
+        if (!executeNpmBuild(projectDir)) {
+            log.error("npm run build 执行失败");
+            return VueBuildResult.fail("项目构建失败（npm run build 未成功）");
+        }
+        // 验证 dist 目录是否生成
+        stageListener.accept(BuildStageEnum.VERIFYING);
+        File distDir = new File(projectDir, "dist");
+        if (!distDir.exists()) {
+            log.error("构建完成但 dist 目录未生成: {}", distDir.getAbsolutePath());
+            return VueBuildResult.fail("构建完成但未生成 dist 目录");
+        }
+        log.info("Vue 项目构建成功，dist 目录: {}", distDir.getAbsolutePath());
+        return VueBuildResult.ok();
     }
+
     /**
      * 执行命令
      *
@@ -48,8 +79,12 @@ public class VueProjectBuilder {
             // 等待进程完成，设置超时
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
-                log.error("命令执行超时（{}秒），强制终止进程", timeoutSeconds);
+                // 先杀子进程（Windows 下 npm.cmd 会再起 node），再杀父进程
+                List<ProcessHandle> descendants = process.descendants().toList();
+                descendants.forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+                log.error("命令执行超时（{}秒），已强制终止进程及其 {} 个子进程", timeoutSeconds, descendants.size());
                 return false;
             }
             int exitCode = process.exitValue();
@@ -65,6 +100,7 @@ public class VueProjectBuilder {
             return false;
         }
     }
+
     /**
      * 执行 npm install 命令
      */
@@ -104,50 +140,4 @@ public class VueProjectBuilder {
     private boolean isWindows() {
         return System.getProperty("os.name").toLowerCase().contains("windows");
     }
-
-
-    /**
-     * 构建 Vue 项目
-     *
-     * @param projectPath 项目根目录路径
-     * @return 是否构建成功
-     */
-    public boolean buildProject(String projectPath) {
-        File projectDir = new File(projectPath);
-        if (!projectDir.exists() || !projectDir.isDirectory()) {
-            log.error("项目目录不存在: {}", projectPath);
-            return false;
-        }
-        // 检查 package.json 是否存在
-        File packageJson = new File(projectDir, "package.json");
-        if (!packageJson.exists()) {
-            log.error("package.json 文件不存在: {}", packageJson.getAbsolutePath());
-            return false;
-        }
-        log.info("开始构建 Vue 项目: {}", projectPath);
-        // 执行 npm install
-        if (!executeNpmInstall(projectDir)) {
-            log.error("npm install 执行失败");
-            return false;
-        }
-        // 执行 npm run build
-        if (!executeNpmBuild(projectDir)) {
-            log.error("npm run build 执行失败");
-            return false;
-        }
-        // 验证 dist 目录是否生成
-        File distDir = new File(projectDir, "dist");
-        if (!distDir.exists()) {
-            log.error("构建完成但 dist 目录未生成: {}", distDir.getAbsolutePath());
-            return false;
-        }
-        log.info("Vue 项目构建成功，dist 目录: {}", distDir.getAbsolutePath());
-        return true;
-    }
-
-
-
-
-
-
 }

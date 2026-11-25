@@ -11,7 +11,6 @@ import com.yeyuchunlan.codeloombackend.ai.AiCodeGenTypeRoutingService;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGenTypeRoutingServiceFactory;
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import com.yeyuchunlan.codeloombackend.core.AiCodeGeneratorFacade;
-import com.yeyuchunlan.codeloombackend.core.builder.VueProjectBuilder;
 import com.yeyuchunlan.codeloombackend.core.handler.StreamHandlerExecutor;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
@@ -21,10 +20,13 @@ import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
+import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
+import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.ScreenshotService;
@@ -41,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -62,7 +65,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     @Resource
     private StreamHandlerExecutor streamHandlerExecutor;
     @Resource
-    private VueProjectBuilder vueProjectBuilder;
+    private AppBuildService appBuildService;
     @Resource
     private ScreenshotService screenshotService;
     @Resource
@@ -182,8 +185,20 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
         // 6. 调用 AI 生成代码（流式）
         Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        // 记录本次回复是否真的执行过写文件/改文件/删文件
+        AtomicBoolean codeChanged = new AtomicBoolean(false);
         // 7. 收集 AI 响应内容并在完成后记录到对话历史
-        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum);
+        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum, codeChanged)
+                .doOnComplete(() -> {
+                    // Vue 项目只在代码确实变化时自动构建，避免纯文字回复也跑 npm
+                    if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT && codeChanged.get()) {
+                        try {
+                            appBuildService.triggerBuild(appId);
+                        } catch (Exception e) {
+                            log.error("触发 Vue 自动构建失败, appId={}", appId, e);
+                        }
+                    }
+                });
     }
 
 
@@ -214,23 +229,31 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if (!sourceDir.exists() || !sourceDir.isDirectory()) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "应用代码不存在，请先生成代码");
         }
-        // 7. Vue 项目特殊处理：执行构建
+        // 7. Vue 项目直接使用自动构建好的 dist，不再同步打包
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT) {
-            // Vue 项目需要构建
-            boolean buildSuccess = vueProjectBuilder.buildProject(sourceDirPath);
-            ThrowUtils.throwIf(!buildSuccess, ErrorCode.SYSTEM_ERROR, "Vue 项目构建失败，请检查代码和依赖");
+            BuildStatusVO buildStatus = appBuildService.getStatus(appId);
+            ThrowUtils.throwIf(BuildStatusEnum.BUILDING.getValue().equals(buildStatus.getStatus()),
+                    ErrorCode.OPERATION_ERROR, "应用正在构建中，请稍后再试");
+            ThrowUtils.throwIf(BuildStatusEnum.FAILED.getValue().equals(buildStatus.getStatus()),
+                    ErrorCode.OPERATION_ERROR, "构建失败，请重新构建后再部署");
+            ThrowUtils.throwIf(!BuildStatusEnum.SUCCESS.getValue().equals(buildStatus.getStatus()),
+                    ErrorCode.OPERATION_ERROR, "应用尚未构建，请先生成或重新构建");
             // 检查 dist 目录是否存在
             File distDir = new File(sourceDirPath, "dist");
-            ThrowUtils.throwIf(!distDir.exists(), ErrorCode.SYSTEM_ERROR, "Vue 项目构建完成但未生成 dist 目录");
+            ThrowUtils.throwIf(!new File(distDir, "index.html").exists(),
+                    ErrorCode.SYSTEM_ERROR, "构建产物不存在，请重新构建");
             // 将 dist 目录作为部署源
             sourceDir = distDir;
-            log.info("Vue 项目构建成功，将部署 dist 目录: {}", distDir.getAbsolutePath());
         }
-        // 8. 复制文件到部署目录
+        // 8. 复制文件到部署目录（先清空，避免上次部署的旧 assets 残留）
         String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
         try {
-            FileUtil.copyContent(sourceDir, new File(deployDirPath), true);
+            File deployDir = new File(deployDirPath);
+            if (deployDir.exists()) {
+                FileUtil.clean(deployDir);
+            }
+            FileUtil.copyContent(sourceDir, deployDir, true);
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败：" + e.getMessage());
         }
@@ -296,7 +319,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             log.error("删除应用关联对话历史失败: {}", e.getMessage());
         }
         // 删除应用
-        return super.removeById(id);
+        boolean removed = super.removeById(id);
+        if (removed) {
+            // 清理构建状态，避免状态 map 随删除的应用无限增长
+            appBuildService.removeStatus(appId);
+        }
+        return removed;
     }
 
 }

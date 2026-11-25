@@ -4,6 +4,10 @@ spring:
     store-type: redis
     # session 30 天过期
     timeout: 2592000
+  # 长连接 SSE（代码生成、构建状态）超时时间
+  mvc:
+    async:
+      request-timeout: 1h
   profiles:
     active: local
   application:

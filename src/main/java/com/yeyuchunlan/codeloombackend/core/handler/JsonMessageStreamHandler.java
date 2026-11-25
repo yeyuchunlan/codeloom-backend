@@ -6,6 +6,9 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.ai.model.message.*;
 import com.yeyuchunlan.codeloombackend.ai.tools.BaseTool;
+import com.yeyuchunlan.codeloombackend.ai.tools.FileDeleteTool;
+import com.yeyuchunlan.codeloombackend.ai.tools.FileModifyTool;
+import com.yeyuchunlan.codeloombackend.ai.tools.FileWriteTool;
 import com.yeyuchunlan.codeloombackend.ai.tools.ToolManager;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
@@ -17,6 +20,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * JSON 消息流处理器
@@ -25,6 +29,7 @@ import java.util.Set;
 @Slf4j
 @Component
 public class JsonMessageStreamHandler {
+
     @Resource
     private ToolManager toolManager;
 
@@ -40,7 +45,8 @@ public class JsonMessageStreamHandler {
      */
     public Flux<String> handle(Flux<String> originFlux,
                                ChatHistoryService chatHistoryService,
-                               long appId, User loginUser) {
+                               long appId, User loginUser,
+                               AtomicBoolean codeChanged) {
         // 收集数据用于生成后端记忆格式
         StringBuilder chatHistoryStringBuilder = new StringBuilder();
         // 用于跟踪已经见过的工具ID，判断是否是第一次调用
@@ -48,7 +54,7 @@ public class JsonMessageStreamHandler {
         return originFlux
                 .map(chunk -> {
                     // 解析每个 JSON 消息块
-                    return handleJsonMessageChunk(chunk, chatHistoryStringBuilder, seenToolIds);
+                    return handleJsonMessageChunk(chunk, chatHistoryStringBuilder, seenToolIds, codeChanged);
                 })
                 .filter(StrUtil::isNotEmpty) // 过滤空字串
                 .doOnComplete(() -> {
@@ -66,7 +72,8 @@ public class JsonMessageStreamHandler {
     /**
      * 解析并收集 TokenStream 数据
      */
-    private String handleJsonMessageChunk(String chunk, StringBuilder chatHistoryStringBuilder, Set<String> seenToolIds) {
+    private String handleJsonMessageChunk(String chunk, StringBuilder chatHistoryStringBuilder,
+                                          Set<String> seenToolIds, AtomicBoolean codeChanged) {
         // 解析 JSON
         StreamMessage streamMessage = JSONUtil.toBean(chunk, StreamMessage.class);
         StreamMessageTypeEnum typeEnum = StreamMessageTypeEnum.getEnumByValue(streamMessage.getType());
@@ -101,6 +108,10 @@ public class JsonMessageStreamHandler {
                 JSONObject jsonObject = JSONUtil.parseObj(toolExecutedMessage.getArguments());
                 // 根据工具名称获取工具实例并生成相应的结果格式
                 BaseTool tool = toolManager.getTool(toolName);
+                // 写文件、改文件、删文件都意味着项目代码发生变化
+                if (tool instanceof FileWriteTool || tool instanceof FileModifyTool || tool instanceof FileDeleteTool) {
+                    codeChanged.set(true);
+                }
                 String result = tool.generateToolExecutedResult(jsonObject);
                 // 输出前端和要持久化的内容
                 String output = String.format("\n\n%s\n\n", result);
