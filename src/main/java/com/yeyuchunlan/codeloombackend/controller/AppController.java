@@ -19,9 +19,11 @@ import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
 import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
+import com.yeyuchunlan.codeloombackend.ratelimit.annotation.RateLimit;
+import com.yeyuchunlan.codeloombackend.ratelimit.enums.RateLimitType;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
-import com.yeyuchunlan.codeloombackend.service.impl.ProjectDownloadService;
+import com.yeyuchunlan.codeloombackend.service.ProjectDownloadService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -302,6 +304,7 @@ public class AppController {
      * @return 生成结果流
      */
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
                                                        @RequestParam String message,
                                                        HttpServletRequest request) {
