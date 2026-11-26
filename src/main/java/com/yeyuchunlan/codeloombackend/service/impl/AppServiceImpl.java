@@ -188,7 +188,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         // 记录本次回复是否真的执行过写文件/改文件/删文件
         AtomicBoolean codeChanged = new AtomicBoolean(false);
         // 7. 收集 AI 响应内容并在完成后记录到对话历史
-        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum, codeChanged)
+        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeChanged)
                 .doOnComplete(() -> {
                     // Vue 项目只在代码确实变化时自动构建，避免纯文字回复也跑 npm
                     if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT && codeChanged.get()) {

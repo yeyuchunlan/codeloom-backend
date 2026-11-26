@@ -1,7 +1,6 @@
 package com.yeyuchunlan.codeloombackend.ai.tools;
 
 import cn.hutool.json.JSONObject;
-import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolMemoryId;
@@ -11,7 +10,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 /**
  * 文件删除工具
@@ -25,15 +23,17 @@ public class FileDeleteTool extends BaseTool {
     public String deleteFile(
             @P("文件的相对路径")
             String relativeFilePath,
-            @ToolMemoryId Long appId
+            @ToolMemoryId String memoryId
     ) {
+        AppProjectContext context = AppProjectContext.fromMemoryId(memoryId);
+        if (!context.allowsWrite(relativeFilePath)) {
+            return "错误：当前应用类型不允许删除该文件 - " + relativeFilePath;
+        }
+        if (context.isStaticFileProject()) {
+            return "错误：固定文件应用不支持删除核心文件 - " + relativeFilePath;
+        }
         try {
-            Path path = Paths.get(relativeFilePath);
-            if (!path.isAbsolute()) {
-                String projectDirName = "vue_project_" + appId;
-                Path projectRoot = Paths.get(AppConstant.CODE_OUTPUT_ROOT_DIR, projectDirName);
-                path = projectRoot.resolve(relativeFilePath);
-            }
+            Path path = context.resolvePath(relativeFilePath);
             if (!Files.exists(path)) {
                 return "警告：文件不存在，无需删除 - " + relativeFilePath;
             }

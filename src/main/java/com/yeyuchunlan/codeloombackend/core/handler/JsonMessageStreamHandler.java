@@ -85,6 +85,10 @@ public class JsonMessageStreamHandler {
                 chatHistoryStringBuilder.append(data);
                 return data;
             }
+            case THINKING -> {
+                // 思维链只实时转发给前端展示，不计入落库正文，保持历史回复干净
+                return chunk;
+            }
             case TOOL_REQUEST -> {
                 ToolRequestMessage toolRequestMessage = JSONUtil.toBean(chunk, ToolRequestMessage.class);
                 String toolId = toolRequestMessage.getId();

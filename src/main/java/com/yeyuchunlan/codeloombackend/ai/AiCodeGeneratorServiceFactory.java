@@ -64,31 +64,29 @@ public class AiCodeGeneratorServiceFactory {
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
         // 根据代码生成类型选择不同的模型配置
         return switch (codeGenType) {
-            case VUE_PROJECT -> {
-                // 使用多例模式的 StreamingChatModel 解决并发问题
-                StreamingChatModel reasoningStreamingChatModel = SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
-                yield AiServices.builder(AiCodeGeneratorService.class)
-                        .streamingChatModel(reasoningStreamingChatModel)
-                        .chatMemoryProvider(memoryId -> chatMemory)
-                        .tools(toolManager.getAllTools())
-                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
-                        .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
-                                toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()
-                        ))
-                        .build();
-            }
-            case HTML, MULTI_FILE -> {
-                // 使用多例模式的 StreamingChatModel 解决并发问题
-                StreamingChatModel openAiStreamingChatModel = SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
-                yield AiServices.builder(AiCodeGeneratorService.class)
-                        .streamingChatModel(openAiStreamingChatModel)
-                        .chatMemory(chatMemory)
-                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
-                        .build();
-            }
+            // 使用多例模式的 StreamingChatModel 解决并发问题
+            case VUE_PROJECT -> buildAiService(
+                    SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class),
+                    chatMemory);
+            case HTML, MULTI_FILE -> buildAiService(
+                    SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class),
+                    chatMemory);
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
                     "不支持的代码生成类型: " + codeGenType.getValue());
         };
+    }
+
+    private AiCodeGeneratorService buildAiService(StreamingChatModel streamingChatModel,
+                                                  MessageWindowChatMemory chatMemory) {
+        return AiServices.builder(AiCodeGeneratorService.class)
+                .streamingChatModel(streamingChatModel)
+                .chatMemoryProvider(memoryId -> chatMemory)
+                .tools(toolManager.getAllTools())
+                .inputGuardrails(new PromptSafetyInputGuardrail())
+                .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
+                        toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()
+                ))
+                .build();
     }
 
     /**

@@ -53,6 +53,8 @@ public class RoutingAiModelConfig {
                 .baseUrl(baseUrl)
                 .maxTokens(maxTokens)
                 .temperature(temperature)
+                // 路由是简单分类任务，关闭思考模式以降低延迟和成本（thinking 经 customParameters 注入请求体）
+                .customParameters(Map.of("thinking", Map.of("type", "disabled")))
                 .logRequests(logRequests)
                 .logResponses(logResponses)
                 .timeout(timeout)

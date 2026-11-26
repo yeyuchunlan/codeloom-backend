@@ -30,6 +30,8 @@ public class StreamingChatModelConfig {
 
     private Double temperature;
 
+    private String reasoningEffort;
+
     private boolean logRequests;
 
     private boolean logResponses;
@@ -50,6 +52,7 @@ public class StreamingChatModelConfig {
                 .modelName(modelName)
                 .maxTokens(maxTokens)
                 .temperature(temperature)
+                .reasoningEffort(reasoningEffort)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
                 .timeout(timeout)

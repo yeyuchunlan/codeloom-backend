@@ -2,7 +2,6 @@ package com.yeyuchunlan.codeloombackend.ai.tools;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.json.JSONObject;
-import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolMemoryId;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 
 /**
@@ -29,16 +27,14 @@ public class FileWriteTool  extends  BaseTool{
             String relativeFilePath,
             @P("要写入文件的内容")
             String content,
-            @ToolMemoryId Long appId
+            @ToolMemoryId String memoryId
     ) {
+        AppProjectContext context = AppProjectContext.fromMemoryId(memoryId);
+        if (!context.allowsWrite(relativeFilePath)) {
+            return "错误：当前应用类型不允许写入该文件 - " + relativeFilePath;
+        }
         try {
-            Path path = Paths.get(relativeFilePath);
-            if (!path.isAbsolute()) {
-                // 相对路径处理，创建基于 appId 的项目目录
-                String projectDirName = "vue_project_" + appId;
-                Path projectRoot = Paths.get(AppConstant.CODE_OUTPUT_ROOT_DIR, projectDirName);
-                path = projectRoot.resolve(relativeFilePath);
-            }
+            Path path = context.resolvePath(relativeFilePath);
             // 创建父目录（如果不存在）
             Path parentDir = path.getParent();
             if (parentDir != null) {

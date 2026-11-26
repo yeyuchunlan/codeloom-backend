@@ -29,6 +29,8 @@ public class ReasoningStreamingChatModelConfig {
 
     private Double temperature;
 
+    private String reasoningEffort;
+
     private Boolean logRequests = false;
 
     private Boolean logResponses = false;
@@ -49,6 +51,9 @@ public class ReasoningStreamingChatModelConfig {
                 .modelName(modelName)
                 .maxTokens(maxTokens)
                 .temperature(temperature)
+                // 开启后才会通过 onPartialThinking 回调输出思维链（默认 false）
+                .returnThinking(true)
+                .reasoningEffort(reasoningEffort)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
                 .timeout(timeout)

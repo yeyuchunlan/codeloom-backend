@@ -9,6 +9,7 @@ import lombok.Getter;
 public enum StreamMessageTypeEnum {
 
     AI_RESPONSE("ai_response", "AI响应"),
+    THINKING("thinking", "AI思维链"),
     TOOL_REQUEST("tool_request", "工具请求"),
     TOOL_EXECUTED("tool_executed", "工具执行结果");
 
