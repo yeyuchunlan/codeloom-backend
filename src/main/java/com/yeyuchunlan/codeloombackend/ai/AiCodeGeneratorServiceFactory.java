@@ -82,9 +82,12 @@ public class AiCodeGeneratorServiceFactory {
                 .streamingChatModel(streamingChatModel)
                 .chatMemoryProvider(memoryId -> chatMemory)
                 .tools(toolManager.getAllTools())
+                // 全局兜底上限：单次响应内工具调用总数封顶，防止异常时无限循环（精确控制靠 ToolSessionGuard 按工具限次；50 是按正常 Vue 大项目约 23 次调用加故障余量定的，30 会误伤）
+                .maxSequentialToolsInvocations(50)
                 .inputGuardrails(new PromptSafetyInputGuardrail())
                 .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                         toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()
+                                + ". Do not guess tool names again; only use tools from the provided tool list."
                 ))
                 .build();
     }

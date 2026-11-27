@@ -21,7 +21,7 @@ import java.nio.file.StandardOpenOption;
 @Component
 public class FileWriteTool  extends  BaseTool{
 
-    @Tool("写入文件到指定路径")
+    @Tool("创建新文件，或用 content 完整覆盖已有文件；局部修改不要使用本工具，改用 modifyFile")
     public String writeFile(
             @P("文件的相对路径")
             String relativeFilePath,

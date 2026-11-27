@@ -21,7 +21,7 @@ import java.nio.file.StandardOpenOption;
 
 public class FileModifyTool extends BaseTool {
 
-    @Tool("修改文件内容，用新内容替换指定的旧内容")
+    @Tool("替换文件中所有与 oldContent 完全一致的片段；只改一处时，oldContent 必须包含足够上下文且全文件唯一")
     public String modifyFile(
             @P("文件的相对路径")
             String relativeFilePath,

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -37,7 +38,7 @@ public class FileDirReadTool extends BaseTool {
             ".log", ".tmp", ".cache", ".lock"
     );
 
-    @Tool("读取目录结构，获取指定目录下的所有文件和子目录信息")
+    @Tool("递归列出指定目录下所有文件的相对路径，每行一个")
     public String readDir(
             @P("目录的相对路径，为空则读取整个项目结构")
             String relativeDirPath,
@@ -51,24 +52,15 @@ public class FileDirReadTool extends BaseTool {
                 return "错误：目录不存在或不是目录 - " + relativeDirPath;
             }
             StringBuilder structure = new StringBuilder();
-            structure.append("项目目录结构:\n");
+            structure.append("项目文件列表:\n");
             // 使用 Hutool 递归获取所有文件
             List<File> allFiles = FileUtil.loopFiles(targetDir, file -> !shouldIgnore(file.getName()));
-            // 按路径深度和名称排序显示
+            Path rootPath = targetDir.toPath();
             allFiles.stream()
-                    .sorted((f1, f2) -> {
-                        int depth1 = getRelativeDepth(targetDir, f1);
-                        int depth2 = getRelativeDepth(targetDir, f2);
-                        if (depth1 != depth2) {
-                            return Integer.compare(depth1, depth2);
-                        }
-                        return f1.getPath().compareTo(f2.getPath());
-                    })
-                    .forEach(file -> {
-                        int depth = getRelativeDepth(targetDir, file);
-                        String indent = "  ".repeat(depth);
-                        structure.append(indent).append(file.getName());
-                    });
+                    .sorted(Comparator.comparing(File::getPath))
+                    .forEach(file -> structure
+                            .append(rootPath.relativize(file.toPath()).toString().replace('\\', '/'))
+                            .append('\n'));
             return structure.toString();
 
         } catch (Exception e) {
@@ -76,15 +68,6 @@ public class FileDirReadTool extends BaseTool {
             log.error(errorMessage, e);
             return errorMessage;
         }
-    }
-
-    /**
-     * 计算文件相对于根目录的深度
-     */
-    private int getRelativeDepth(File root, File file) {
-        Path rootPath = root.toPath();
-        Path filePath = file.toPath();
-        return rootPath.relativize(filePath).getNameCount() - 1;
     }
 
     /**
