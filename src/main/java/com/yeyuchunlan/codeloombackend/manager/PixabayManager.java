@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Pixabay 图片搜索管理器
@@ -37,23 +38,31 @@ public class PixabayManager {
      */
     private static final int SEARCH_TIMEOUT = 8 * 1000;
 
+    /**
+     * 支持的图片类型，其他值回退 all
+     */
+    private static final Set<String> IMAGE_TYPES = Set.of("photo", "illustration", "vector");
+
     @Resource
     private PixabayConfig pixabayConfig;
 
     /**
-     * 按关键词搜索照片
+     * 按关键词搜索图片
      *
-     * @param query   搜索关键词
-     * @param perPage 期望返回数量
-     * @return 照片搜索结果列表
+     * @param query     搜索关键词
+     * @param perPage   期望返回数量
+     * @param imageType 图片类型：photo / illustration / vector，其他值按 all 处理
+     * @return 图片搜索结果列表
      */
-    public List<ImageResult> searchPhotos(String query, int perPage) {
+    public List<ImageResult> searchPhotos(String query, int perPage, String imageType) {
+        String type = IMAGE_TYPES.contains(imageType) ? imageType : "all";
         // Pixabay 每页最少 3 条，取前 perPage 条返回
         int pageSize = Math.max(3, perPage);
-        String url = String.format("%s?key=%s&q=%s&image_type=photo&per_page=%d&safesearch=true",
+        String url = String.format("%s?key=%s&q=%s&image_type=%s&per_page=%d&safesearch=true",
                 SEARCH_URL,
                 pixabayConfig.getApiKey(),
                 URLUtil.encodeAll(query, CharsetUtil.CHARSET_UTF_8),
+                type,
                 pageSize);
         String responseBody;
         try (HttpResponse response = HttpUtil.createGet(url).timeout(SEARCH_TIMEOUT).execute()) {

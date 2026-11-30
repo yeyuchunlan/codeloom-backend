@@ -51,6 +51,7 @@ create table chat_history
 (
     id          bigint auto_increment comment 'id' primary key,
     message     mediumtext                         not null comment '消息',
+    reasoningContent longtext                      null comment '深度思考（仅 AI 行有值）',
     messageType varchar(32)                        not null comment 'user/ai',
     appId       bigint                             not null comment '应用id',
     userId      bigint                             not null comment '创建用户id',
@@ -61,3 +62,26 @@ create table chat_history
     INDEX idx_createTime (createTime),             -- 提升基于时间的查询性能
     INDEX idx_appId_createTime (appId, createTime) -- 游标查询核心索引
 ) comment '对话历史' collate = utf8mb4_unicode_ci;
+-- 聊天事件日志表（记忆回放的结构化事实源；chat_history 仍为展示历史）
+-- 注意：日志表物理删除，不设 isDelete
+create table if not exists chat_event_log
+(
+    id               bigint auto_increment comment 'id' primary key,
+    appId            bigint       not null comment '应用 id',
+    memoryId         varchar(64)  not null comment '记忆 id（当前为裸 appId，与 Redis key 一致）',
+    turnId           varchar(64)  not null comment '一轮对话标识',
+    seq              int          not null comment '同一轮内事件顺序，从 0 开始',
+    round            int          not null default 0 comment '工具轮序号（0=非工具事件）',
+    codeGenType      varchar(32)  not null comment '代码生成类型',
+    role             varchar(16)  not null comment 'user/assistant/tool',
+    eventType        varchar(32)  not null comment 'USER_MESSAGE/ASSISTANT_TOOL_ROUND/TOOL_RESULT/ASSISTANT_FINAL/ERROR',
+    content          longtext     null comment '用户原文/轮内原文/最终模型原文/错误信息',
+    reasoningContent longtext     null comment '深度思考：TOOL_ROUND=该轮分段；FINAL=最终段',
+    toolCalls        longtext     null comment 'TOOL_ROUND：整轮工具调用 JSON 数组 [{id,name,arguments}]',
+    toolCallId       varchar(64)  null comment 'TOOL_RESULT：工具调用 id',
+    toolName         varchar(64)  null comment 'TOOL_RESULT：工具名称',
+    toolResult       longtext     null comment 'TOOL_RESULT：结果（写库前截断 32KB）',
+    userId           bigint       not null comment '用户 id',
+    createTime       datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    index idx_appId_id (appId, id)
+) comment '聊天事件日志' collate = utf8mb4_unicode_ci;

@@ -31,6 +31,16 @@ public class ReasoningStreamingChatModelConfig {
 
     private String reasoningEffort;
 
+    /**
+     * 是否把历史思考随请求回传给模型（DeepSeek 工具调用多轮需要）
+     */
+    private Boolean sendThinking = false;
+
+    /**
+     * 思考内容字段名
+     */
+    private String thinkingFieldName = "reasoning_content";
+
     private Boolean logRequests = false;
 
     private Boolean logResponses = false;
@@ -53,6 +63,8 @@ public class ReasoningStreamingChatModelConfig {
                 .temperature(temperature)
                 // 开启后才会通过 onPartialThinking 回调输出思维链（默认 false）
                 .returnThinking(true)
+                // 历史思考随请求回传（DeepSeek 工具调用多轮要求）
+                .sendThinking(Boolean.TRUE.equals(sendThinking), thinkingFieldName)
                 .reasoningEffort(reasoningEffort)
                 .logRequests(logRequests)
                 .logResponses(logResponses)

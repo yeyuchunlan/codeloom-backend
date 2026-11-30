@@ -1,88 +1,100 @@
 package com.yeyuchunlan.codeloombackend.ai;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.yeyuchunlan.codeloombackend.ai.guardrail.PromptSafetyInputGuardrail;
 import com.yeyuchunlan.codeloombackend.ai.tools.*;
+import com.yeyuchunlan.codeloombackend.config.MemoryProperties;
+import com.yeyuchunlan.codeloombackend.core.memory.MemoryPairingRepair;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
-import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import com.yeyuchunlan.codeloombackend.service.ChatMemoryReplayService;
 import com.yeyuchunlan.codeloombackend.utils.SpringContextUtil;
-import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
+import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import dev.langchain4j.memory.chat.TokenWindowChatMemory;
 import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.openai.OpenAiTokenCountEstimator;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 
-import java.time.Duration;
-
 /**
- * AI代码生成服务工厂
+ * AI代码生成服务工厂（无缓存：每次请求按 appId + codeGenType 动态创建）
  */
 @Configuration
 @Slf4j
 public class AiCodeGeneratorServiceFactory {
 
     @Resource
-    private RedisChatMemoryStore redisChatMemoryStore;
-    @Resource
-    private ChatHistoryService chatHistoryService;
+    private ChatMemoryStore redisChatMemoryStore;
+
     @Resource
     private ToolManager toolManager;
 
+    @Resource
+    private MemoryProperties memoryProperties;
 
+    @Resource
+    private MemoryPairingRepair memoryPairingRepair;
 
-    /**
-     * AI 服务实例缓存
-     */
-    private final Cache<String, AiCodeGeneratorService> serviceCache = Caffeine.newBuilder()
-            .maximumSize(1000)
-            .expireAfterWrite(Duration.ofMinutes(30))
-            .expireAfterAccess(Duration.ofMinutes(10))
-            .removalListener((key, value, cause) -> {
-                log.debug("AI 服务实例被移除，缓存键: {}, 原因: {}", key, cause);
-            })
-            .build();
-
+    @Resource
+    private ChatMemoryReplayService chatMemoryReplayService;
 
     /**
-     * 创建新的 AI 服务实例
+     * 创建新的 AI 服务实例：构建 memory → 配对修复 / 事件回放 → 装配 AiServices。
+     * 本应用的并发锁由调用方（AppServiceImpl）持有，构建期间无并发写。
      */
     private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType) {
-        // 根据 appId 构建独立的对话记忆
-        MessageWindowChatMemory chatMemory = MessageWindowChatMemory
-                .builder()
-                .id(appId)
-                .chatMemoryStore(redisChatMemoryStore)
-                .maxMessages(20)
-                .build();
-        // 从数据库加载历史对话到记忆中
-        chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
-        // 根据代码生成类型选择不同的模型配置
-        return switch (codeGenType) {
+        ChatMemory chatMemory = buildChatMemory(appId, codeGenType);
+        // 构建前一次性修复 Redis 残留，空则从事件表回放
+        memoryPairingRepair.repairAndPersist(chatMemory.id(), redisChatMemoryStore);
+        if (chatMemory.messages().isEmpty()) {
+            chatMemoryReplayService.rebuild(appId, chatMemory, memoryProperties.getReplayMaxEvents());
+        }
+        StreamingChatModel streamingChatModel = switch (codeGenType) {
             // 使用多例模式的 StreamingChatModel 解决并发问题
-            case VUE_PROJECT -> buildAiService(
-                    SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class),
-                    chatMemory);
-            case HTML, MULTI_FILE -> buildAiService(
-                    SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class),
-                    chatMemory);
+            case VUE_PROJECT -> SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
+            case HTML, MULTI_FILE -> SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
                     "不支持的代码生成类型: " + codeGenType.getValue());
         };
+        return buildAiService(streamingChatModel, chatMemory);
     }
 
-    private AiCodeGeneratorService buildAiService(StreamingChatModel streamingChatModel,
-                                                  MessageWindowChatMemory chatMemory) {
+    /**
+     * token 模式（默认）按预算滑窗；message 模式按条数。
+     * system 固定头部受保护（alwaysKeepSystemMessageFirst）。
+     */
+    private ChatMemory buildChatMemory(long appId, CodeGenTypeEnum codeGenType) {
+        if ("message".equalsIgnoreCase(memoryProperties.getWindowMode())) {
+            int maxMessages = codeGenType == CodeGenTypeEnum.VUE_PROJECT
+                    ? memoryProperties.getMaxMessagesVue()
+                    : memoryProperties.getMaxMessagesDefault();
+            return MessageWindowChatMemory.builder()
+                    .id(appId)
+                    .chatMemoryStore(redisChatMemoryStore)
+                    .maxMessages(maxMessages)
+                    .alwaysKeepSystemMessageFirst(true)
+                    .build();
+        }
+        return TokenWindowChatMemory.builder()
+                .id(appId)
+                .chatMemoryStore(redisChatMemoryStore)
+                .maxTokens(memoryProperties.getMaxTokens(),
+                        new OpenAiTokenCountEstimator(memoryProperties.getTokenEstimatorModel()))
+                .alwaysKeepSystemMessageFirst(true)
+                .build();
+    }
+
+    private AiCodeGeneratorService buildAiService(StreamingChatModel streamingChatModel, ChatMemory chatMemory) {
         return AiServices.builder(AiCodeGeneratorService.class)
                 .streamingChatModel(streamingChatModel)
                 .chatMemoryProvider(memoryId -> chatMemory)
                 .tools(toolManager.getAllTools())
-                // 全局兜底上限：单次响应内工具调用总数封顶，防止异常时无限循环（精确控制靠 ToolSessionGuard 按工具限次；50 是按正常 Vue 大项目约 23 次调用加故障余量定的，30 会误伤）
+                // 全局兜底上限：单次响应内工具轮次封顶（精确控制靠 ToolSessionGuard 按工具限次）
                 .maxSequentialToolsInvocations(50)
                 .inputGuardrails(new PromptSafetyInputGuardrail())
                 .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
@@ -93,18 +105,9 @@ public class AiCodeGeneratorServiceFactory {
     }
 
     /**
-     * 根据 appId 和代码生成类型获取服务（带缓存）
+     * 根据 appId 和代码生成类型获取服务（每次请求动态创建，不做实例缓存）
      */
     public AiCodeGeneratorService getAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType) {
-        String cacheKey = buildCacheKey(appId, codeGenType);
-        return serviceCache.get(cacheKey, key -> createAiCodeGeneratorService(appId, codeGenType));
+        return createAiCodeGeneratorService(appId, codeGenType);
     }
-
-    /**
-     * 构建缓存键
-     */
-    private String buildCacheKey(long appId, CodeGenTypeEnum codeGenType) {
-        return appId + "_" + codeGenType.getValue();
-    }
-
 }

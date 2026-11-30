@@ -3,6 +3,7 @@ package com.yeyuchunlan.codeloombackend.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
+import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
@@ -28,9 +29,11 @@ import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import com.yeyuchunlan.codeloombackend.service.AppService;
+import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.ScreenshotService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
+import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,6 +46,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -63,6 +68,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     @Resource
     private ChatHistoryService chatHistoryService;
     @Resource
+    private ChatEventLogService chatEventLogService;
+    @Resource
+    private ChatMemoryStore redisChatMemoryStore;
+    @Resource
     private StreamHandlerExecutor streamHandlerExecutor;
     @Resource
     private AppBuildService appBuildService;
@@ -70,6 +79,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private ScreenshotService screenshotService;
     @Resource
     private AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
+
+    /**
+     * 按应用的生成锁：同一应用同一时刻只允许一个生成流程。
+     */
+    private final ConcurrentHashMap<Long, Semaphore> appLocks = new ConcurrentHashMap<>();
 
 
     @Override
@@ -181,24 +195,37 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的代码生成类型");
         }
-        // 5. 通过校验后，添加用户消息到对话历史
-        chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
-        // 6. 调用 AI 生成代码（流式）
-        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
-        // 记录本次回复是否真的执行过写文件/改文件/删文件
-        AtomicBoolean codeChanged = new AtomicBoolean(false);
-        // 7. 收集 AI 响应内容并在完成后记录到对话历史
-        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeChanged)
-                .doOnComplete(() -> {
-                    // Vue 项目只在代码确实变化时自动构建，避免纯文字回复也跑 npm
-                    if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT && codeChanged.get()) {
-                        try {
-                            appBuildService.triggerBuild(appId);
-                        } catch (Exception e) {
-                            log.error("触发 Vue 自动构建失败, appId={}", appId, e);
+        // 5. 按应用加并发锁（同一应用同一时刻只允许一个生成）
+        Semaphore lock = appLocks.computeIfAbsent(appId, key -> new Semaphore(1));
+        if (!lock.tryAcquire()) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "该应用正在生成中，请稍后再试");
+        }
+        try {
+            // 6. 通过校验后，添加用户消息到对话历史
+            chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
+            // 7. 生成轮次标识并调用 AI 生成代码（流式）
+            String turnId = IdUtil.fastSimpleUUID();
+            Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+            // 记录本次回复是否真的执行过写文件/改文件/删文件
+            AtomicBoolean codeChanged = new AtomicBoolean(false);
+            // 8. 收集 AI 响应内容并在完成后记录到对话历史
+            return streamHandlerExecutor.doExecute(codeStream, appId, codeGenTypeEnum.getValue(), loginUser,
+                            turnId, message, codeChanged)
+                    .doOnComplete(() -> {
+                        // Vue 项目只在代码确实变化时自动构建，避免纯文字回复也跑 npm
+                        if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT && codeChanged.get()) {
+                            try {
+                                appBuildService.triggerBuild(appId);
+                            } catch (Exception e) {
+                                log.error("触发 Vue 自动构建失败, appId={}", appId, e);
+                            }
                         }
-                    }
-                });
+                    })
+                    .doFinally(signal -> lock.release());
+        } catch (RuntimeException e) {
+            lock.release();
+            throw e;
+        }
     }
 
 
@@ -317,6 +344,18 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         } catch (Exception e) {
             // 记录日志但不阻止应用删除
             log.error("删除应用关联对话历史失败: {}", e.getMessage());
+        }
+        // 删除关联的事件日志（物理删）
+        try {
+            chatEventLogService.deleteByAppId(appId);
+        } catch (Exception e) {
+            log.error("删除应用关联事件日志失败: {}", e.getMessage());
+        }
+        // 删除 Redis 中的会话记忆
+        try {
+            redisChatMemoryStore.deleteMessages(appId);
+        } catch (Exception e) {
+            log.error("删除应用关联会话记忆失败: {}", e.getMessage());
         }
         // 删除应用
         boolean removed = super.removeById(id);

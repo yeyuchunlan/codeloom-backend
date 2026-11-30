@@ -4,6 +4,7 @@ import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.ResultUtils;
 import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +14,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -61,36 +63,40 @@ public class GlobalExceptionHandler {
         // 判断是否是SSE请求（通过Accept头或URL路径）
         String accept = request.getHeader("Accept");
         String uri = request.getRequestURI();
-        if ((accept != null && accept.contains("text/event-stream")) ||
-                uri.contains("/chat/gen/code")) {
-            try {
-                // 设置SSE响应头
-                response.setContentType("text/event-stream");
-                response.setCharacterEncoding("UTF-8");
-                response.setHeader("Cache-Control", "no-cache");
-                response.setHeader("Connection", "keep-alive");
-                // 构造错误消息的SSE格式
-                Map<String, Object> errorData = Map.of(
-                        "error", true,
-                        "code", errorCode,
-                        "message", errorMessage
-                );
-                String errorJson = JSONUtil.toJsonStr(errorData);
-                // 发送业务错误事件（避免与标准error事件冲突）
-                String sseData = "event: business-error\ndata: " + errorJson + "\n\n";
-                response.getWriter().write(sseData);
-                response.getWriter().flush();
-                // 发送结束事件
-                response.getWriter().write("event: done\ndata: {}\n\n");
-                response.getWriter().flush();
-                // 表示已处理SSE请求
-                return true;
-            } catch (IOException ioException) {
-                log.error("Failed to write SSE error response", ioException);
-                // 即使写入失败，也表示这是SSE请求
-                return true;
-            }
+        if (!((accept != null && accept.contains("text/event-stream")) ||
+                uri.contains("/chat/gen/code"))) {
+            return false;
         }
-        return false;
+        // 响应已提交（流式输出已开始）时不能再写任何内容，只记录日志
+        if (response.isCommitted()) {
+            log.warn("SSE响应已提交，无法写入错误帧: code={}, message={}", errorCode, errorMessage);
+            return true;
+        }
+        try {
+            // 设置SSE响应头
+            response.setContentType("text/event-stream");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-cache");
+            response.setHeader("Connection", "keep-alive");
+            // 构造错误消息的SSE格式
+            Map<String, Object> errorData = Map.of(
+                    "error", true,
+                    "code", errorCode,
+                    "message", errorMessage
+            );
+            String errorJson = JSONUtil.toJsonStr(errorData);
+            // 与流式输出使用同一通道（OutputStream），避免 getWriter 与 getOutputStream 冲突
+            ServletOutputStream outputStream = response.getOutputStream();
+            outputStream.write(("event: business-error\ndata: " + errorJson + "\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            outputStream.write("event: done\ndata: {}\n\n".getBytes(StandardCharsets.UTF_8));
+            outputStream.flush();
+            // 表示已处理SSE请求
+            return true;
+        } catch (IOException | IllegalStateException writeException) {
+            log.error("Failed to write SSE error response", writeException);
+            // 即使写入失败，也表示这是SSE请求
+            return true;
+        }
     }
 }

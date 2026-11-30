@@ -44,3 +44,22 @@ knife4j:
   enable: true
   setting:
     language: zh_cn
+# 会话记忆配置
+codeloom:
+  memory:
+    # token：按 token 预算滑窗（默认）；message：按条数
+    window-mode: token
+    # token 模式预算（含 system；不含工具 schema/输出预算/请求开销，需按模型真实上下文校准）
+    max-tokens: 60000
+    # 仅本地分词器名（jtokkit 内嵌词表），用于估算 token，不调用该模型、不联网不花钱；
+    # DeepSeek 无公开分词器，用 gpt-4o 的 o200k 词表近似；不能填 deepseek 模型名（会抛 unknown model）
+    token-estimator-model: gpt-4o
+    # message 模式窗口条数
+    max-messages-vue: 160
+    max-messages-default: 20
+    # Redis 为空时回放的事件条数上限
+    replay-max-events: 300
+    # 每应用保留的事件条数（物理删除更早的）
+    keep-events: 3000
+    # 工具结果写库前的截断长度
+    tool-result-max-chars: 32768

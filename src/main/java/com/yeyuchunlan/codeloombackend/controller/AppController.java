@@ -325,6 +325,24 @@ public class AppController {
                             .data(jsonData)
                             .build();
                 })
+                // 流内错误就地收尾：发命名 business-error，避免异常抛到 MVC 异常处理器
+                .onErrorResume(error -> {
+                    int errorCode = ErrorCode.SYSTEM_ERROR.getCode();
+                    String errorMessage = "生成失败: " + StrUtil.blankToDefault(error.getMessage(), "未知错误");
+                    if (error instanceof BusinessException businessException) {
+                        errorCode = businessException.getCode();
+                        errorMessage = businessException.getMessage();
+                    }
+                    Map<String, Object> errorData = Map.of(
+                            "error", true,
+                            "code", errorCode,
+                            "message", errorMessage
+                    );
+                    return Flux.just(ServerSentEvent.<String>builder()
+                            .event("business-error")
+                            .data(JSONUtil.toJsonStr(errorData))
+                            .build());
+                })
                 .concatWith(Mono.just(
                         // 发送结束事件
                         ServerSentEvent.<String>builder()

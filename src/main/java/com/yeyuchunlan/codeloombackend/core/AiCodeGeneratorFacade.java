@@ -4,13 +4,16 @@ import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorService;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorServiceFactory;
 import com.yeyuchunlan.codeloombackend.ai.model.message.AiResponseMessage;
+import com.yeyuchunlan.codeloombackend.ai.model.message.FinalTextMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ThinkingMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRequestMessage;
+import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
+import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;
@@ -81,7 +84,17 @@ public class AiCodeGeneratorFacade {
                         ToolExecutedMessage toolExecutedMessage = new ToolExecutedMessage(toolExecution);
                         sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
                     })
+                    .onIntermediateResponse((ChatResponse response) -> {
+                        AiMessage aiMessage = response.aiMessage();
+                        if (aiMessage != null && aiMessage.hasToolExecutionRequests()) {
+                            sink.next(JSONUtil.toJsonStr(new ToolRoundMessage(aiMessage)));
+                        }
+                    })
                     .onCompleteResponse((ChatResponse response) -> {
+                        AiMessage aiMessage = response.aiMessage();
+                        if (aiMessage != null) {
+                            sink.next(JSONUtil.toJsonStr(new FinalTextMessage(aiMessage.text(), aiMessage.thinking())));
+                        }
                         sink.complete();
                     })
                     .onError((Throwable error) -> {

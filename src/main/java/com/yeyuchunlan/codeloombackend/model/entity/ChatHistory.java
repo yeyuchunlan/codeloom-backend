@@ -42,6 +42,12 @@ public class ChatHistory implements Serializable {
     private String message;
 
     /**
+     * 深度思考（仅 AI 行有值）
+     */
+    @Column("reasoningContent")
+    private String reasoningContent;
+
+    /**
      * user/ai
      */
     @Column("messageType")

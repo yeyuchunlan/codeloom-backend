@@ -17,7 +17,7 @@ import java.util.List;
 
 /**
  * 图片搜索工具
- * 按关键词从 Pixabay 搜索真实照片素材，下载转存后返回可用的图片 URL
+ * 按关键词从 Pixabay 搜索素材图片（照片/插画/矢量图），下载转存后返回可用的图片 URL
  */
 @Slf4j
 @Component
@@ -48,12 +48,14 @@ public class ImageSearchTool extends BaseTool {
     @Resource
     private ToolSessionGuard toolSessionGuard;
 
-    @Tool("按关键词搜索真实照片素材，返回图片 URL 列表，用于网站的内容配图（横幅、卡片图、案例图等）")
+    @Tool("按关键词搜索素材图片（写实照片、插画、矢量图形），返回图片 URL 列表，用于网站的内容配图（横幅、卡片图、案例图等）")
     public String searchPhotos(
             @P("搜索关键词，用简洁的英文词组描述画面主体，例如：electric car、city night、coffee shop")
             String query,
             @P("需要的图片数量，取 1 到 5")
             int count,
+            @P("图片类型：photorealistic photo 用 photo；插画、卡通、扁平风格用 illustration；图标、矢量图形用 vector")
+            String imageType,
             @ToolMemoryId String memoryId
     ) {
         if (toolSessionGuard.recordCall(memoryId, getToolName()) > MAX_CALLS) {
@@ -63,9 +65,9 @@ public class ImageSearchTool extends BaseTool {
         int size = Math.max(1, Math.min(count, 5));
         List<ImageResult> photos;
         try {
-            photos = pixabayManager.searchPhotos(query, size);
+            photos = pixabayManager.searchPhotos(query, size, imageType);
         } catch (Exception e) {
-            log.error("照片搜索失败: {}", query, e);
+            log.error("图片搜索失败: {}", query, e);
             return buildFailureMessage(memoryId, "图片搜索失败（网络错误）。若暂时无法获取图片，请改用图片占位方案并继续完成页面。");
         }
         JSONArray results = JSONUtil.createArray();
@@ -75,7 +77,7 @@ public class ImageSearchTool extends BaseTool {
                         .set("title", photo.getTitle())
                         .set("url", imageAssetManager.fetchAndUpload(photo.getUrl(), "photos")));
             } catch (Exception e) {
-                log.error("照片转存失败: {}", photo.getUrl(), e);
+                log.error("图片转存失败: {}", photo.getUrl(), e);
             }
         }
         if (results.isEmpty()) {

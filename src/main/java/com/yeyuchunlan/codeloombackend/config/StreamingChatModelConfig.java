@@ -32,6 +32,16 @@ public class StreamingChatModelConfig {
 
     private String reasoningEffort;
 
+    /**
+     * 是否把历史思考随请求回传给模型（DeepSeek 工具调用多轮需要）
+     */
+    private Boolean sendThinking = false;
+
+    /**
+     * 思考内容字段名
+     */
+    private String thinkingFieldName = "reasoning_content";
+
     private boolean logRequests;
 
     private boolean logResponses;
@@ -52,6 +62,10 @@ public class StreamingChatModelConfig {
                 .modelName(modelName)
                 .maxTokens(maxTokens)
                 .temperature(temperature)
+                // 收集思考内容用于前端展示与落库（默认 false）
+                .returnThinking(true)
+                // 历史思考随请求回传（DeepSeek 工具调用多轮要求）
+                .sendThinking(Boolean.TRUE.equals(sendThinking), thinkingFieldName)
                 .reasoningEffort(reasoningEffort)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
