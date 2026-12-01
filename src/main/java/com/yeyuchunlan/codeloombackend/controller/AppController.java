@@ -27,6 +27,7 @@ import com.yeyuchunlan.codeloombackend.service.ProjectDownloadService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -278,22 +279,6 @@ public class AppController {
     }
 
 
-    /**
-     * 根据 id 获取应用详情（管理员）
-     *
-     * @param id 应用 id
-     * @return 应用详情
-     */
-    @GetMapping("/admin/get/vo")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<AppVO> getAppVOByIdByAdmin(long id) {
-        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
-        App app = appService.getById(id);
-        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取封装类
-        return ResultUtils.success(appService.getAppVO(app));
-    }
 
 
     /**
@@ -304,6 +289,7 @@ public class AppController {
      * @param request 请求对象
      * @return 生成结果流
      */
+    @Hidden
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
@@ -386,6 +372,7 @@ public class AppController {
      * @param request 请求对象
      * @return 构建状态流
      */
+    @Hidden
     @GetMapping(value = "/build/status/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> streamBuildStatus(@RequestParam Long appId,
                                                            HttpServletRequest request) {
@@ -482,6 +469,7 @@ public class AppController {
      * @param request  请求
      * @param response 响应
      */
+    @Hidden
     @GetMapping("/download/{appId}")
     public void downloadAppCode(@PathVariable Long appId,
                                 HttpServletRequest request,

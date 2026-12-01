@@ -1,6 +1,7 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -18,6 +19,7 @@ import java.io.File;
 /**
  * 便于生成时就预览效果
  */
+@Hidden
 @RestController
 @RequestMapping("/static")
 public class StaticResourceController {
