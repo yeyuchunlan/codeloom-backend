@@ -5,11 +5,16 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatEventAppSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnSummaryVO;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 聊天事件日志 服务层实现。
@@ -59,13 +64,39 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
     }
 
     @Override
-    public Page<ChatEventSummaryVO> listSummaryPage(Long appId, long pageNum, long pageSize) {
-        long total = this.count(QueryWrapper.create().eq(ChatEventLog::getAppId, appId));
+    public Page<ChatEventAppSummaryVO> listAppSummaryPage(String keyword, long pageNum, long pageSize) {
+        long total = this.getMapper().countAppSummary(keyword);
         if (total == 0) {
             return new Page<>(List.of(), pageNum, pageSize, 0);
         }
         long offset = (pageNum - 1) * pageSize;
-        List<ChatEventSummaryVO> records = this.getMapper().selectSummaryPage(appId, offset, pageSize);
+        List<ChatEventAppSummaryVO> records = this.getMapper().selectAppSummaryPage(keyword, offset, pageSize);
         return new Page<>(records, pageNum, pageSize, total);
+    }
+
+    @Override
+    public Page<ChatTurnSummaryVO> listTurnSummaryPage(Long appId, long pageNum, long pageSize) {
+        long total = this.getMapper().countTurns(appId);
+        if (total == 0) {
+            return new Page<>(List.of(), pageNum, pageSize, 0);
+        }
+        long offset = (pageNum - 1) * pageSize;
+        List<ChatTurnSummaryVO> records = this.getMapper().selectTurnSummaryPage(appId, offset, pageSize);
+        if (records.isEmpty()) {
+            return new Page<>(records, pageNum, pageSize, total);
+        }
+        List<String> turnIds = records.stream()
+                .map(ChatTurnSummaryVO::getTurnId)
+                .collect(Collectors.toList());
+        Map<String, String> previews = new HashMap<>();
+        this.getMapper().selectUserPreviews(appId, turnIds)
+                .forEach(item -> previews.putIfAbsent(item.getTurnId(), item.getUserPreview()));
+        records.forEach(record -> record.setUserPreview(previews.getOrDefault(record.getTurnId(), "")));
+        return new Page<>(records, pageNum, pageSize, total);
+    }
+
+    @Override
+    public List<ChatEventSummaryVO> listTurnEvents(Long appId, String turnId) {
+        return this.getMapper().selectTurnEvents(appId, turnId);
     }
 }

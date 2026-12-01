@@ -18,13 +18,9 @@ import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.manager.ImageAssetManager;
 import com.yeyuchunlan.codeloombackend.model.dto.user.*;
-import com.yeyuchunlan.codeloombackend.model.dto.event.ChatEventQueryRequest;
-import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
-import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
-import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,9 +53,6 @@ public class UserController {
 
     @Resource
     private UserService userService;
-
-    @Resource
-    private ChatEventLogService chatEventLogService;
 
     @Resource
     private ImageAssetManager imageAssetManager;
@@ -243,43 +236,6 @@ public class UserController {
         List<UserVO> userVOList = userService.getUserVOList(userPage.getRecords());
         userVOPage.setRecords(userVOList);
         return ResultUtils.success(userVOPage);
-    }
-
-    /**
-     * 分页获取事件摘要（仅管理员，不返回 longtext）
-     *
-     * @param chatEventQueryRequest 事件查询请求
-     * @return 事件摘要分页
-     */
-    @PostMapping("/admin/event/list/page/vo")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<ChatEventSummaryVO>> listEventSummaryByPage(
-            @RequestBody ChatEventQueryRequest chatEventQueryRequest) {
-        ThrowUtils.throwIf(chatEventQueryRequest == null
-                        || chatEventQueryRequest.getAppId() == null
-                        || chatEventQueryRequest.getAppId() <= 0,
-                ErrorCode.PARAMS_ERROR, "应用ID无效");
-        long pageNum = chatEventQueryRequest.getPageNum();
-        long pageSize = chatEventQueryRequest.getPageSize();
-        ThrowUtils.throwIf(pageNum < 1 || pageSize < 1 || pageSize > 50,
-                ErrorCode.PARAMS_ERROR, "分页参数不合法（每页最多 50 条）");
-        return ResultUtils.success(chatEventLogService.listSummaryPage(
-                chatEventQueryRequest.getAppId(), pageNum, pageSize));
-    }
-
-    /**
-     * 获取单条事件详情（仅管理员）
-     *
-     * @param id 事件 id
-     * @return 事件完整内容
-     */
-    @GetMapping("/admin/event/get")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<ChatEventLog> getEventById(@RequestParam Long id) {
-        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR, "事件ID无效");
-        ChatEventLog event = chatEventLogService.getById(id);
-        ThrowUtils.throwIf(event == null, ErrorCode.NOT_FOUND_ERROR, "事件不存在");
-        return ResultUtils.success(event);
     }
 
     /**

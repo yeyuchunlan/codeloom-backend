@@ -60,4 +60,14 @@ public class ChatEventSummaryVO implements Serializable {
      * 思考内容长度（字符）
      */
     private Long reasoningLength;
+
+    /**
+     * 工具结果长度（字符）
+     */
+    private Long toolResultLength;
+
+    /**
+     * 内容摘要（最多 200 字）
+     */
+    private String contentPreview;
 }

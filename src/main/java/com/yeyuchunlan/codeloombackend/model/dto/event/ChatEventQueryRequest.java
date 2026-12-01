@@ -21,4 +21,9 @@ public class ChatEventQueryRequest extends PageRequest implements Serializable {
      * 应用 id
      */
     private Long appId;
+
+    /**
+     * 本轮对话标识（可选，按轮过滤）
+     */
+    private String turnId;
 }
