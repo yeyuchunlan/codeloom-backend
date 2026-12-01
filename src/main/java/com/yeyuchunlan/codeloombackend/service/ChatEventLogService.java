@@ -1,7 +1,9 @@
 package com.yeyuchunlan.codeloombackend.service;
 
+import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.service.IService;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 
 import java.util.List;
 
@@ -43,4 +45,14 @@ public interface ChatEventLogService extends IService<ChatEventLog> {
      * @return 是否发生删除
      */
     boolean deleteOlderThan(Long appId, int keepCount);
+
+    /**
+     * 管理端事件摘要分页（不返回 longtext）。
+     *
+     * @param appId    应用 id
+     * @param pageNum  页号
+     * @param pageSize 页大小
+     * @return 摘要分页
+     */
+    Page<ChatEventSummaryVO> listSummaryPage(Long appId, long pageNum, long pageSize);
 }

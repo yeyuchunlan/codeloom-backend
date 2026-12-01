@@ -35,6 +35,7 @@ import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import java.io.File;
 import java.time.Duration;
@@ -315,8 +316,10 @@ public class AppController {
         User loginUser = userService.getLoginUser(request);
         // 调用服务生成代码（流式）
         Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
+        // 独立终止信号：内容流只订阅一次，心跳随内容流结束而结束（不得二次订阅内容流）
+        Sinks.Empty<Void> terminal = Sinks.empty();
         // 转换为 ServerSentEvent 格式
-        return contentFlux
+        Flux<ServerSentEvent<String>> content = contentFlux
                 .map(chunk -> {
                     // 将内容包装成JSON对象
                     Map<String, String> wrapper = Map.of("d", chunk);
@@ -325,6 +328,14 @@ public class AppController {
                             .data(jsonData)
                             .build();
                 })
+                .doFinally(signal -> terminal.tryEmitEmpty());
+        // 心跳：被动断连时下一次写入失败会被 Spring 探测并取消订阅
+        Flux<ServerSentEvent<String>> heartbeats = Flux.interval(Duration.ofSeconds(15))
+                .map(tick -> ServerSentEvent.<String>builder()
+                        .comment("heartbeat")
+                        .build())
+                .takeUntilOther(terminal.asMono());
+        return Flux.merge(content, heartbeats)
                 // 流内错误就地收尾：发命名 business-error，避免异常抛到 MVC 异常处理器
                 .onErrorResume(error -> {
                     int errorCode = ErrorCode.SYSTEM_ERROR.getCode();
@@ -350,6 +361,22 @@ public class AppController {
                                 .data("")
                                 .build()
                 ));
+    }
+
+    /**
+     * 停止当前应用的生成（仅本人）
+     *
+     * @param appChatCancelRequest 停止请求
+     * @param request              请求对象
+     * @return 是否确实取消了运行中的生成
+     */
+    @PostMapping("/chat/cancel")
+    public BaseResponse<Boolean> cancelChatToGenCode(@RequestBody AppChatCancelRequest appChatCancelRequest,
+                                                     HttpServletRequest request) {
+        ThrowUtils.throwIf(appChatCancelRequest == null || appChatCancelRequest.getAppId() == null,
+                ErrorCode.PARAMS_ERROR, "应用ID无效");
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(appService.cancelGeneration(appChatCancelRequest.getAppId(), loginUser));
     }
 
     /**

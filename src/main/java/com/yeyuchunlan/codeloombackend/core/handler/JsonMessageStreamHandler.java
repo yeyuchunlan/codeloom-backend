@@ -3,6 +3,7 @@ package com.yeyuchunlan.codeloombackend.core.handler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.yeyuchunlan.codeloombackend.ai.AppGenerationRegistry;
 import com.yeyuchunlan.codeloombackend.ai.model.message.AiResponseMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.FinalTextMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.StreamMessage;
@@ -20,13 +21,18 @@ import com.yeyuchunlan.codeloombackend.config.MemoryProperties;
 import com.yeyuchunlan.codeloombackend.core.TurnFlushService;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -50,6 +56,12 @@ public class JsonMessageStreamHandler {
     @Resource
     private MemoryProperties memoryProperties;
 
+    @Resource
+    private AppGenerationRegistry appGenerationRegistry;
+
+    @Resource
+    private ChatMemoryStore redisChatMemoryStore;
+
     /**
      * 处理 TokenStream
      *
@@ -71,6 +83,10 @@ public class JsonMessageStreamHandler {
                 .map(chunk -> handleJsonMessageChunk(chunk, accumulator, seenToolIds, codeChanged))
                 .filter(StrUtil::isNotEmpty)
                 .doOnComplete(() -> {
+                    if (appGenerationRegistry.isCancelled(turnId)) {
+                        flushCancelled(accumulator);
+                        return;
+                    }
                     try {
                         turnFlushService.flushSuccess(accumulator);
                     } catch (Exception e) {
@@ -89,7 +105,37 @@ public class JsonMessageStreamHandler {
                     } catch (Exception e) {
                         log.error("失败轮次落库失败, turnId={}", turnId, e);
                     }
+                })
+                // 订阅被取消（主动停止或心跳探测到断连）一律按停止收尾
+                .doOnCancel(() -> {
+                    appGenerationRegistry.requestCancel(appId);
+                    flushCancelled(accumulator);
                 });
+    }
+
+    /**
+     * 停止收尾：落库后追加 Redis 记忆（DB 事务已提交），失败只记日志。
+     */
+    private void flushCancelled(TurnAccumulator accumulator) {
+        try {
+            if (!turnFlushService.flushCancelled(accumulator)) {
+                return;
+            }
+        } catch (Exception e) {
+            log.error("停止轮次落库失败, turnId={}", accumulator.getTurnId(), e);
+            return;
+        }
+        if (accumulator.getFinalText() != null) {
+            // 模型其实已完成，框架已把最终回复写入记忆
+            return;
+        }
+        try {
+            List<ChatMessage> messages = new ArrayList<>(redisChatMemoryStore.getMessages(accumulator.getAppId()));
+            messages.add(AiMessage.from(TurnFlushService.stoppedText(accumulator.getModelText())));
+            redisChatMemoryStore.updateMessages(accumulator.getAppId(), messages);
+        } catch (Exception e) {
+            log.warn("停止轮次写入记忆失败, appId={}", accumulator.getAppId(), e);
+        }
     }
 
     /**
@@ -108,6 +154,7 @@ public class JsonMessageStreamHandler {
                 AiResponseMessage aiMessage = JSONUtil.toBean(chunk, AiResponseMessage.class);
                 String data = aiMessage.getData();
                 accumulator.appendDisplay(data);
+                accumulator.appendModelText(data);
                 return data;
             }
             case THINKING -> {

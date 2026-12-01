@@ -63,6 +63,15 @@ public interface AppService extends IService<App> {
     Flux<String> chatToGenCode(Long appId, String message, User loginUser);
 
     /**
+     * 停止当前应用的生成（仅本人）。
+     *
+     * @param appId     应用id
+     * @param loginUser 登录用户
+     * @return 是否确实取消了运行中的生成
+     */
+    boolean cancelGeneration(Long appId, User loginUser);
+
+    /**
      * 部署应用
      *
      * @param appId     应用id

@@ -5,6 +5,7 @@ import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 单轮对话聚合上下文（流式阶段只聚合，轮末统一落库）。
@@ -24,7 +25,11 @@ public class TurnAccumulator {
 
     private final StringBuilder displayBuilder = new StringBuilder();
 
+    private final StringBuilder modelTextBuilder = new StringBuilder();
+
     private final StringBuilder thinkingBuilder = new StringBuilder();
+
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     private final List<ToolRound> rounds = new ArrayList<>();
 
@@ -55,6 +60,26 @@ public class TurnAccumulator {
 
     public String getDisplay() {
         return displayBuilder.toString();
+    }
+
+    /**
+     * 追加模型纯文本（不含工具动作标记，写「已停止」事件的 content / 记忆用）。
+     */
+    public void appendModelText(String chunk) {
+        if (chunk != null && !chunk.isEmpty()) {
+            modelTextBuilder.append(chunk);
+        }
+    }
+
+    public String getModelText() {
+        return modelTextBuilder.toString();
+    }
+
+    /**
+     * 标记本轮为已取消；只有第一次调用返回 true，保证取消收尾幂等。
+     */
+    public boolean markCancelled() {
+        return cancelled.compareAndSet(false, true);
     }
 
     /**

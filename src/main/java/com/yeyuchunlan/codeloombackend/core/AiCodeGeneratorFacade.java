@@ -3,6 +3,7 @@ package com.yeyuchunlan.codeloombackend.core;
 import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorService;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorServiceFactory;
+import com.yeyuchunlan.codeloombackend.ai.AppGenerationRegistry;
 import com.yeyuchunlan.codeloombackend.ai.model.message.AiResponseMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.FinalTextMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ThinkingMessage;
@@ -15,6 +16,7 @@ import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.StreamingHandle;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;
 import jakarta.annotation.Resource;
@@ -32,6 +34,9 @@ public class AiCodeGeneratorFacade {
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
 
+    @Resource
+    private AppGenerationRegistry appGenerationRegistry;
+
 
     /**
      * 统一入口：根据类型生成并保存代码（流式，使用 appId）
@@ -39,8 +44,10 @@ public class AiCodeGeneratorFacade {
      * @param userMessage     用户提示词
      * @param codeGenTypeEnum 生成类型
      * @param appId           应用 ID
+     * @param turnId          本轮对话标识
      */
-    public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
+    public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenTypeEnum,
+                                                  Long appId, String turnId) {
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
         }
@@ -48,11 +55,11 @@ public class AiCodeGeneratorFacade {
         AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId,codeGenTypeEnum);
         String memoryId = AppProjectContext.of(appId, codeGenTypeEnum).memoryId();
         return switch (codeGenTypeEnum) {
-            case HTML -> processTokenStream(aiCodeGeneratorService.generateHtmlCodeStream(memoryId, userMessage));
+            case HTML -> processTokenStream(aiCodeGeneratorService.generateHtmlCodeStream(memoryId, userMessage), turnId);
             case MULTI_FILE ->
-                    processTokenStream(aiCodeGeneratorService.generateMultiFileCodeStream(memoryId, userMessage));
+                    processTokenStream(aiCodeGeneratorService.generateMultiFileCodeStream(memoryId, userMessage), turnId);
             case VUE_PROJECT ->
-                    processTokenStream(aiCodeGeneratorService.generateVueProjectCodeStream(memoryId, userMessage));
+                    processTokenStream(aiCodeGeneratorService.generateVueProjectCodeStream(memoryId, userMessage), turnId);
             default -> {
                 String errorMessage = "不支持的生成类型：" + codeGenTypeEnum.getValue();
                 throw new BusinessException(ErrorCode.SYSTEM_ERROR, errorMessage);
@@ -64,18 +71,32 @@ public class AiCodeGeneratorFacade {
      * 将 TokenStream 转换为 Flux<String>，并传递工具调用信息
      *
      * @param tokenStream TokenStream 对象
+     * @param turnId      本轮对话标识
      * @return Flux<String> 流式响应
      */
-    private Flux<String> processTokenStream(TokenStream tokenStream) {
+    private Flux<String> processTokenStream(TokenStream tokenStream, String turnId) {
         return Flux.create(sink -> {
-            tokenStream.onPartialResponse((String partialResponse) -> {
-                        AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
+            // 登记终止器：已取消/陈旧轮直接结束，不发起订阅
+            if (!appGenerationRegistry.registerTerminator(turnId, sink::complete)) {
+                sink.complete();
+                return;
+            }
+            tokenStream.onPartialResponseWithContext((partialResponse, context) -> {
+                        if (!bindHandle(turnId, context.streamingHandle())) {
+                            return;
+                        }
+                        AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse.text());
                         sink.next(JSONUtil.toJsonStr(aiResponseMessage));
                     })
-                    .onPartialThinking((partialThinking) -> {
+                    .onPartialThinkingWithContext((partialThinking, context) -> {
+                        if (!bindHandle(turnId, context.streamingHandle())) {
+                            return;
+                        }
                         ThinkingMessage thinkingMessage = new ThinkingMessage(partialThinking.text());
                         sink.next(JSONUtil.toJsonStr(thinkingMessage));
                     })
+                    .onPartialToolCallWithContext((partialToolCall, context) ->
+                            bindHandle(turnId, context.streamingHandle()))
                     .beforeToolExecution((beforeToolExecution) -> {
                         ToolRequestMessage toolRequestMessage = new ToolRequestMessage(beforeToolExecution.request());
                         sink.next(JSONUtil.toJsonStr(toolRequestMessage));
@@ -103,6 +124,19 @@ public class AiCodeGeneratorFacade {
                     })
                     .start();
         });
+    }
+
+    /**
+     * 把流句柄绑定到当前轮次；陈旧轮或已取消轮立即取消。
+     *
+     * @return 是否属于当前可继续的轮次
+     */
+    private boolean bindHandle(String turnId, StreamingHandle handle) {
+        if (appGenerationRegistry.registerHandle(turnId, handle)) {
+            return true;
+        }
+        handle.cancel();
+        return false;
     }
 
 

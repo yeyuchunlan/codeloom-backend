@@ -4,6 +4,7 @@ import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
+import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -53,7 +54,8 @@ public class MemoryPairingRepair {
      * 修复规则：
      * 1. 丢弃没有前置 tool_calls 的孤立 TOOL_EXECUTION_RESULT；
      * 2. 对带 tool_calls 的 AiMessage，若任一 toolCallId 缺结果，删除该 AI 消息及其已出现的部分结果；
-     * 3. 正常轮保持原样。
+     * 3. 正常轮保持原样；
+     * 4. 丢弃尾部没有 AI 应答的 UserMessage（停止/断连残留）。
      */
     public List<ChatMessage> repair(List<ChatMessage> messages) {
         List<ChatMessage> result = new ArrayList<>(messages.size());
@@ -90,6 +92,9 @@ public class MemoryPairingRepair {
             }
             result.add(message);
             index++;
+        }
+        if (!result.isEmpty() && result.get(result.size() - 1) instanceof UserMessage) {
+            result.remove(result.size() - 1);
         }
         return result;
     }

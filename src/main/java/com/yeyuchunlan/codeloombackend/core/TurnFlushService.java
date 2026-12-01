@@ -25,6 +25,8 @@ import java.util.List;
 @Slf4j
 public class TurnFlushService {
 
+    public static final String STOPPED_MARK = "（已停止生成）";
+
     @Resource
     private ChatHistoryService chatHistoryService;
 
@@ -36,20 +38,43 @@ public class TurnFlushService {
 
     @Transactional(rollbackFor = Exception.class)
     public void flushSuccess(TurnAccumulator accumulator) {
-        flush(accumulator, null);
+        flush(accumulator, null, false);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void flushError(TurnAccumulator accumulator, String errorMessage) {
-        flush(accumulator, StrUtil.blankToDefault(errorMessage, "unknown error"));
+        flush(accumulator, StrUtil.blankToDefault(errorMessage, "unknown error"), false);
     }
 
-    private void flush(TurnAccumulator accumulator, String errorMessage) {
+    /**
+     * 停止/断连收尾：幂等，只写一次 AI 行与 ASSISTANT_FINAL 事件，不写 ERROR。
+     *
+     * @return 本次是否真正执行了落库
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean flushCancelled(TurnAccumulator accumulator) {
+        if (!accumulator.markCancelled()) {
+            return false;
+        }
+        flush(accumulator, null, true);
+        return true;
+    }
+
+    /**
+     * 已停止轮次的展示文本：原文本 + 尾注；空文本只留尾注。
+     */
+    public static String stoppedText(String text) {
+        return StrUtil.isBlank(text) ? STOPPED_MARK : text + "\n\n" + STOPPED_MARK;
+    }
+
+    private void flush(TurnAccumulator accumulator, String errorMessage, boolean stopped) {
         boolean failed = StrUtil.isNotBlank(errorMessage);
         String thinking = StrUtil.emptyToNull(accumulator.getThinking());
 
-        // chat_history：只写 AI 行；失败时沿用现状文案，展示层不变
-        String aiText = failed ? "AI回复失败: " + errorMessage : accumulator.getDisplay();
+        // chat_history：只写 AI 行；失败时沿用现状文案，停止时追加尾注
+        String aiText = failed ? "AI回复失败: " + errorMessage
+                : stopped ? stoppedText(accumulator.getDisplay())
+                : accumulator.getDisplay();
         if (StrUtil.isNotBlank(aiText)) {
             chatHistoryService.addChatMessage(accumulator.getAppId(), aiText,
                     ChatHistoryMessageTypeEnum.AI.getValue(), accumulator.getUserId(), thinking);
@@ -82,10 +107,14 @@ public class TurnFlushService {
             }
         }
 
+        String finalContent = failed ? errorMessage
+                : stopped ? stoppedText(accumulator.getModelText())
+                : accumulator.getFinalText();
         events.add(newEvent(accumulator, seq, 0, "assistant",
                 failed ? ChatEventTypeEnum.ERROR.getValue() : ChatEventTypeEnum.ASSISTANT_FINAL.getValue())
-                .content(failed ? errorMessage : accumulator.getFinalText())
-                .reasoningContent(failed ? null : StrUtil.emptyToNull(accumulator.getFinalThinking()))
+                .content(finalContent)
+                // 停止轮不写 reasoning，避免与工具轮分段重复
+                .reasoningContent(failed || stopped ? null : StrUtil.emptyToNull(accumulator.getFinalThinking()))
                 .build());
 
         if (!chatEventLogService.saveBatchEvents(events)) {

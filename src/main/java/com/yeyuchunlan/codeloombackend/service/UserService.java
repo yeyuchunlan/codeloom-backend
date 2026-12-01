@@ -72,6 +72,16 @@ public interface UserService extends IService<User> {
     boolean userLogout(HttpServletRequest request);
 
     /**
+     * 修改本人密码。
+     *
+     * @param userId      用户 id
+     * @param oldPassword 旧密码（明文）
+     * @param newPassword 新密码（明文）
+     * @return 是否修改成功
+     */
+    boolean changePassword(Long userId, String oldPassword, String newPassword);
+
+    /**
      * 获取脱敏的用户信息
      * @param user 用户
      * @return 脱敏的用户信息

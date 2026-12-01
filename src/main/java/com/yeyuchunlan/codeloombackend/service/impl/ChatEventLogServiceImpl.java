@@ -1,9 +1,11 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
+import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import org.springframework.stereotype.Service;
 
@@ -54,5 +56,16 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
         return this.remove(QueryWrapper.create()
                 .eq(ChatEventLog::getAppId, appId)
                 .lt(ChatEventLog::getId, threshold.getId()));
+    }
+
+    @Override
+    public Page<ChatEventSummaryVO> listSummaryPage(Long appId, long pageNum, long pageSize) {
+        long total = this.count(QueryWrapper.create().eq(ChatEventLog::getAppId, appId));
+        if (total == 0) {
+            return new Page<>(List.of(), pageNum, pageSize, 0);
+        }
+        long offset = (pageNum - 1) * pageSize;
+        List<ChatEventSummaryVO> records = this.getMapper().selectSummaryPage(appId, offset, pageSize);
+        return new Page<>(records, pageNum, pageSize, total);
     }
 }

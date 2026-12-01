@@ -8,6 +8,11 @@ spring:
   mvc:
     async:
       request-timeout: 1h
+  # 文件上传大小限制（max-request-size 需 ≥ max-file-size + 表单开销）
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   profiles:
     active: local
   application:
@@ -63,3 +68,6 @@ codeloom:
     keep-events: 3000
     # 工具结果写库前的截断长度
     tool-result-max-chars: 32768
+  upload:
+    # 头像文件大小上限（应用层校验，与 multipart 限制一致）
+    avatar-max-size: 2MB
