@@ -2,6 +2,8 @@ package com.yeyuchunlan.codeloombackend.task;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import com.mybatisflex.core.logicdelete.LogicDeleteManager;
+import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import com.yeyuchunlan.codeloombackend.manager.CosManager;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
@@ -59,7 +61,10 @@ public class DataCleanupTask {
     }
 
     private void cleanupApps(LocalDateTime cutoff) {
-        List<App> apps = appMapper.selectPurgeCandidates(cutoff);
+        List<App> apps = LogicDeleteManager.execWithoutLogicDelete(() ->
+                appMapper.selectListByQuery(QueryWrapper.create()
+                        .eq("isDelete", 1)
+                        .lt("updateTime", cutoff)));
         int purged = 0;
         int failed = 0;
         for (App app : apps) {
@@ -69,11 +74,12 @@ public class DataCleanupTask {
                     log.warn("应用文件清理失败，保留数据库行等待重试: appId={}", app.getId());
                     continue;
                 }
-                transactionTemplate.executeWithoutResult(status -> {
-                    chatEventLogMapper.deleteByAppIdPhysical(app.getId());
-                    chatHistoryMapper.deleteByAppIdPhysical(app.getId());
-                    appMapper.deleteByIdPhysical(app.getId());
-                });
+                transactionTemplate.executeWithoutResult(status ->
+                        LogicDeleteManager.execWithoutLogicDelete(() -> {
+                            chatEventLogMapper.deleteByQuery(QueryWrapper.create().eq("appId", app.getId()));
+                            chatHistoryMapper.deleteByQuery(QueryWrapper.create().eq("appId", app.getId()));
+                            appMapper.deleteById(app.getId());
+                        }));
                 purged++;
             } catch (Exception e) {
                 failed++;
@@ -104,13 +110,17 @@ public class DataCleanupTask {
     }
 
     private void cleanupUsers(LocalDateTime cutoff) {
-        List<User> users = userMapper.selectPurgeCandidates(cutoff);
+        List<User> users = LogicDeleteManager.execWithoutLogicDelete(() ->
+                userMapper.selectListByQuery(QueryWrapper.create()
+                        .eq("isDelete", 1)
+                        .lt("updateTime", cutoff)));
         int purged = 0;
         int failed = 0;
         for (User user : users) {
             try {
                 cosManager.deleteByPrefix("users/" + user.getId() + "/");
-                transactionTemplate.executeWithoutResult(status -> userMapper.deleteByIdPhysical(user.getId()));
+                transactionTemplate.executeWithoutResult(status ->
+                        LogicDeleteManager.execWithoutLogicDelete(() -> userMapper.deleteById(user.getId())));
                 purged++;
             } catch (Exception e) {
                 failed++;

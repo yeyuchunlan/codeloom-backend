@@ -5,7 +5,6 @@ import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventAppSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnSummaryVO;
-import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -103,10 +102,4 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "ORDER BY seq ASC, id ASC LIMIT 500")
     List<ChatEventSummaryVO> selectTurnEvents(@Param("appId") Long appId,
                                               @Param("turnId") String turnId);
-
-    /**
-     * 物理删除某应用的全部事件（清理任务使用，绕过逻辑删）。
-     */
-    @Delete("DELETE FROM chat_event_log WHERE appId = #{appId}")
-    int deleteByAppIdPhysical(@Param("appId") Long appId);
 }
