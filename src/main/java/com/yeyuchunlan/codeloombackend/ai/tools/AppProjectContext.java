@@ -50,9 +50,24 @@ public final class AppProjectContext {
         return Paths.get(AppConstant.CODE_OUTPUT_ROOT_DIR, codeGenType.getValue() + "_" + appId);
     }
 
+    public long appId() {
+        return appId;
+    }
+
     public Path resolvePath(String relativeFilePath) {
+        Path root = projectRoot().toAbsolutePath().normalize();
+        if (relativeFilePath == null || relativeFilePath.isBlank()) {
+            return root;
+        }
         Path path = Paths.get(relativeFilePath);
-        return path.isAbsolute() ? path : projectRoot().resolve(path);
+        if (path.isAbsolute()) {
+            throw new IllegalArgumentException("只允许操作当前项目内的相对路径");
+        }
+        Path resolved = root.resolve(path).normalize();
+        if (!resolved.startsWith(root)) {
+            throw new IllegalArgumentException("只允许操作当前项目内的相对路径");
+        }
+        return resolved;
     }
 
     public boolean allowsWrite(String relativeFilePath) {

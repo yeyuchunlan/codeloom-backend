@@ -73,4 +73,10 @@ public class ChatEventLog implements Serializable {
 
     @Column("createTime")
     private LocalDateTime createTime;
+
+    @Column("updateTime")
+    private LocalDateTime updateTime;
+
+    @Column(value = "isDelete", isLogicDelete = true)
+    private Integer isDelete;
 }

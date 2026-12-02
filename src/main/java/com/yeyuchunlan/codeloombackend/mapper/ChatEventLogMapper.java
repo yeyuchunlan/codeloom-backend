@@ -5,6 +5,7 @@ import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventAppSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnSummaryVO;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -24,6 +25,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "MAX(e.createTime) AS lastEventTime "
             + "FROM chat_event_log e JOIN app a ON a.id = e.appId AND a.isDelete = 0 "
             + "<where>"
+            + "AND e.isDelete = 0 "
             + "<if test=\"keyword != null and keyword != ''\">"
             + "AND (a.appName LIKE CONCAT('%', #{keyword}, '%') "
             + "OR CAST(e.appId AS CHAR) LIKE CONCAT('%', #{keyword}, '%')) "
@@ -42,6 +44,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "SELECT COUNT(DISTINCT e.appId) "
             + "FROM chat_event_log e JOIN app a ON a.id = e.appId AND a.isDelete = 0 "
             + "<where>"
+            + "AND e.isDelete = 0 "
             + "<if test=\"keyword != null and keyword != ''\">"
             + "AND (a.appName LIKE CONCAT('%', #{keyword}, '%') "
             + "OR CAST(e.appId AS CHAR) LIKE CONCAT('%', #{keyword}, '%')) "
@@ -62,7 +65,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "WHEN MAX(CASE WHEN eventType = 'ASSISTANT_FINAL' "
             + "AND content LIKE '%（已停止生成）%' THEN 1 ELSE 0 END) = 1 THEN 'stopped' "
             + "ELSE 'completed' END AS status "
-            + "FROM chat_event_log WHERE appId = #{appId} "
+            + "FROM chat_event_log WHERE appId = #{appId} AND isDelete = 0 "
             + "GROUP BY turnId ORDER BY MAX(id) DESC LIMIT #{offset}, #{limit}")
     List<ChatTurnSummaryVO> selectTurnSummaryPage(@Param("appId") Long appId,
                                                   @Param("offset") long offset,
@@ -71,7 +74,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
     /**
      * 统计某应用的轮次数量。
      */
-    @Select("SELECT COUNT(DISTINCT turnId) FROM chat_event_log WHERE appId = #{appId}")
+    @Select("SELECT COUNT(DISTINCT turnId) FROM chat_event_log WHERE appId = #{appId} AND isDelete = 0")
     long countTurns(@Param("appId") Long appId);
 
     /**
@@ -79,7 +82,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
      */
     @Select("<script>"
             + "SELECT turnId, LEFT(content, 120) AS userPreview FROM chat_event_log "
-            + "WHERE appId = #{appId} AND eventType = 'USER_MESSAGE' AND turnId IN "
+            + "WHERE appId = #{appId} AND isDelete = 0 AND eventType = 'USER_MESSAGE' AND turnId IN "
             + "<foreach collection=\"turnIds\" item=\"turnId\" open=\"(\" separator=\",\" close=\")\">"
             + "#{turnId}"
             + "</foreach> "
@@ -96,8 +99,14 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "CHAR_LENGTH(reasoningContent) AS reasoningLength, "
             + "CHAR_LENGTH(toolResult) AS toolResultLength, "
             + "LEFT(content, 200) AS contentPreview "
-            + "FROM chat_event_log WHERE appId = #{appId} AND turnId = #{turnId} "
+            + "FROM chat_event_log WHERE appId = #{appId} AND turnId = #{turnId} AND isDelete = 0 "
             + "ORDER BY seq ASC, id ASC LIMIT 500")
     List<ChatEventSummaryVO> selectTurnEvents(@Param("appId") Long appId,
                                               @Param("turnId") String turnId);
+
+    /**
+     * 物理删除某应用的全部事件（清理任务使用，绕过逻辑删）。
+     */
+    @Delete("DELETE FROM chat_event_log WHERE appId = #{appId}")
+    int deleteByAppIdPhysical(@Param("appId") Long appId);
 }

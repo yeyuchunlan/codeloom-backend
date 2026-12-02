@@ -6,6 +6,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
+import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.annotation.AuthCheck;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.DeleteRequest;
@@ -191,11 +192,20 @@ public class UserController {
      */
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest) {
+    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        boolean b = userService.removeById(deleteRequest.getId());
+        User loginUser = userService.getLoginUser(request);
+        long id = deleteRequest.getId();
+        ThrowUtils.throwIf(loginUser.getId() == id, ErrorCode.NO_AUTH_ERROR, "不能删除自己");
+        User target = userService.getById(id);
+        ThrowUtils.throwIf(target == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        if (UserConstant.ADMIN_ROLE.equals(target.getUserRole())) {
+            long adminCount = userService.count(QueryWrapper.create().eq("userRole", UserConstant.ADMIN_ROLE));
+            ThrowUtils.throwIf(adminCount <= 1, ErrorCode.OPERATION_ERROR, "不能删除最后一个管理员");
+        }
+        boolean b = userService.removeById(id);
         return ResultUtils.success(b);
     }
 
@@ -265,8 +275,8 @@ public class UserController {
         }
         if (userSelfUpdateRequest.getUserAvatar() != null) {
             String userAvatar = userSelfUpdateRequest.getUserAvatar().trim();
-            // 只允许本站头像桶下的地址，避免外链注入
-            String avatarPrefix = cosClientConfig.getHost() + "/images/avatars/";
+            // 只允许本站头像桶下当前用户自己的地址，避免外链注入
+            String avatarPrefix = cosClientConfig.getHost() + "/users/" + loginUser.getId() + "/avatars/";
             ThrowUtils.throwIf(!userAvatar.startsWith(avatarPrefix),
                     ErrorCode.PARAMS_ERROR, "头像地址不合法");
             updateUser.setUserAvatar(userAvatar);
@@ -324,7 +334,8 @@ public class UserController {
                 "avatar_" + loginUser.getId() + "_" + IdUtil.fastSimpleUUID() + "." + suffix);
         try {
             file.transferTo(tempFile);
-            return ResultUtils.success(imageAssetManager.upload(tempFile, "avatars", suffix));
+            return ResultUtils.success(imageAssetManager.upload(tempFile,
+                    "users/" + loginUser.getId() + "/avatars", suffix));
         } catch (IOException | IllegalStateException e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "头像上传失败");
         } finally {

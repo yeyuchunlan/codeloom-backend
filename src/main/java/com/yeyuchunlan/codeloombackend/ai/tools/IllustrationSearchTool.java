@@ -73,11 +73,12 @@ public class IllustrationSearchTool extends BaseTool {
             return buildFailureMessage(memoryId, "插画搜索失败（网络错误）。若暂时无法获取插画，请改用占位方案并继续完成页面。");
         }
         JSONArray results = JSONUtil.createArray();
+        long appId = AppProjectContext.fromMemoryId(memoryId).appId();
         for (ImageResult illustration : illustrations) {
             try {
                 String url = color != null
-                        ? undrawManager.uploadRecolored(illustration.getUrl(), color)
-                        : imageAssetManager.fetchAndUpload(illustration.getUrl(), "illustrations");
+                        ? undrawManager.uploadRecolored(illustration.getUrl(), color, appId)
+                        : imageAssetManager.fetchAndUpload(illustration.getUrl(), appId, "illustrations");
                 results.add(JSONUtil.createObj()
                         .set("title", illustration.getTitle())
                         .set("url", url));

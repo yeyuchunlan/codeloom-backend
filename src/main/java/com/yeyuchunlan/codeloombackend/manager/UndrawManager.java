@@ -99,9 +99,10 @@ public class UndrawManager {
      *
      * @param svgUrl       SVG 直链
      * @param primaryColor 目标颜色（#RRGGBB）
+     * @param appId        应用 id
      * @return 对象存储访问 URL
      */
-    public String uploadRecolored(String svgUrl, String primaryColor) {
+    public String uploadRecolored(String svgUrl, String primaryColor, long appId) {
         String svg;
         try (HttpResponse response = HttpUtil.createGet(svgUrl).timeout(REQUEST_TIMEOUT).execute()) {
             ThrowUtils.throwIf(!response.isOk(), ErrorCode.OPERATION_ERROR, "插画下载失败: " + svgUrl);
@@ -113,7 +114,7 @@ public class UndrawManager {
                 "illustration_" + IdUtil.fastSimpleUUID() + ".svg");
         try {
             FileUtil.writeUtf8String(recolored, tempFile);
-            return imageAssetManager.upload(tempFile, "illustrations", "svg");
+            return imageAssetManager.upload(tempFile, "apps/" + appId + "/images/illustrations", "svg");
         } finally {
             FileUtil.del(tempFile);
         }

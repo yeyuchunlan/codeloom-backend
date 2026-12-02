@@ -32,7 +32,7 @@ public interface ChatEventLogService extends IService<ChatEventLog> {
     List<ChatEventLog> listRecentForReplay(Long appId, int limit);
 
     /**
-     * 物理删除某应用的全部事件。
+     * 软删除某应用的全部事件。
      *
      * @param appId 应用 id
      * @return 是否删除成功

@@ -1,7 +1,7 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.lang.UUID;
+import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
@@ -13,8 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 @Service
 @Slf4j
@@ -27,7 +25,7 @@ public class ScreenshotServiceImpl implements ScreenshotService {
     private WebScreenshotManager webScreenshotManager;
 
     @Override
-    public String generateAndUploadScreenshot(String webUrl) {
+    public String generateAndUploadScreenshot(String webUrl, long appId) {
         ThrowUtils.throwIf(StrUtil.isBlank(webUrl), ErrorCode.PARAMS_ERROR, "网页URL不能为空");
         log.info("开始生成网页截图，URL: {}", webUrl);
         // 1. 生成本地截图
@@ -35,7 +33,7 @@ public class ScreenshotServiceImpl implements ScreenshotService {
         ThrowUtils.throwIf(StrUtil.isBlank(localScreenshotPath), ErrorCode.OPERATION_ERROR, "本地截图生成失败");
         try {
             // 2. 上传到对象存储
-            String cosUrl = uploadScreenshotToCos(localScreenshotPath);
+            String cosUrl = uploadScreenshotToCos(localScreenshotPath, appId);
             ThrowUtils.throwIf(StrUtil.isBlank(cosUrl), ErrorCode.OPERATION_ERROR, "截图上传对象存储失败");
             log.info("网页截图生成并上传成功: {} -> {}", webUrl, cosUrl);
             return cosUrl;
@@ -49,9 +47,10 @@ public class ScreenshotServiceImpl implements ScreenshotService {
      * 上传截图到对象存储
      *
      * @param localScreenshotPath 本地截图路径
+     * @param appId               应用 id
      * @return 对象存储访问URL，失败返回null
      */
-    private String uploadScreenshotToCos(String localScreenshotPath) {
+    private String uploadScreenshotToCos(String localScreenshotPath, long appId) {
         if (StrUtil.isBlank(localScreenshotPath)) {
             return null;
         }
@@ -60,19 +59,15 @@ public class ScreenshotServiceImpl implements ScreenshotService {
             log.error("截图文件不存在: {}", localScreenshotPath);
             return null;
         }
-        // 生成 COS 对象键
-        String fileName = UUID.randomUUID().toString().substring(0, 8) + "_compressed.jpg";
-        String cosKey = generateScreenshotKey(fileName);
+        String cosKey = generateScreenshotKey(appId);
         return cosManager.uploadFile(cosKey, screenshotFile);
     }
 
     /**
-     * 生成截图的对象存储键
-     * 格式：/screenshots/2025/07/31/filename.jpg
+     * 生成截图的对象存储键：apps/{appId}/cover/{uuid}.jpg
      */
-    private String generateScreenshotKey(String fileName) {
-        String datePath = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
-        return String.format("/screenshots/%s/%s", datePath, fileName);
+    private String generateScreenshotKey(long appId) {
+        return String.format("apps/%s/cover/%s.jpg", appId, IdUtil.fastSimpleUUID());
     }
 
     /**

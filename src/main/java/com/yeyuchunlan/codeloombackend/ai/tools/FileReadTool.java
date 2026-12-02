@@ -7,7 +7,6 @@ import dev.langchain4j.agent.tool.ToolMemoryId;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -31,7 +30,7 @@ public class FileReadTool extends BaseTool {
                 return "错误：文件不存在或不是文件 - " + relativeFilePath;
             }
             return Files.readString(path);
-        } catch (IOException e) {
+        } catch (Exception e) {
             String errorMessage = "读取文件失败: " + relativeFilePath + ", 错误: " + e.getMessage();
             log.error(errorMessage, e);
             return errorMessage;

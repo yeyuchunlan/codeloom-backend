@@ -1,7 +1,9 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
+import com.mybatisflex.core.logicdelete.LogicDeleteManager;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
@@ -43,7 +45,10 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
         if (appId == null || appId <= 0) {
             return false;
         }
-        return this.remove(QueryWrapper.create().eq(ChatEventLog::getAppId, appId));
+        return UpdateChain.of(ChatEventLog.class)
+                .set(ChatEventLog::getIsDelete, 1)
+                .where(ChatEventLog::getAppId).eq(appId)
+                .update();
     }
 
     @Override
@@ -58,9 +63,10 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
         if (threshold == null) {
             return false;
         }
-        return this.remove(QueryWrapper.create()
+        // keep-events 是保留策略，必须物理删，不能走逻辑删
+        return LogicDeleteManager.execWithoutLogicDelete(() -> this.remove(QueryWrapper.create()
                 .eq(ChatEventLog::getAppId, appId)
-                .lt(ChatEventLog::getId, threshold.getId()));
+                .lt(ChatEventLog::getId, threshold.getId())));
     }
 
     @Override

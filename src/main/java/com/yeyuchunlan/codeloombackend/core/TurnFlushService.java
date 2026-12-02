@@ -2,8 +2,10 @@ package com.yeyuchunlan.codeloombackend.core;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
+import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.config.MemoryProperties;
 import com.yeyuchunlan.codeloombackend.core.handler.TurnAccumulator;
+import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatEventTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
@@ -32,6 +34,9 @@ public class TurnFlushService {
 
     @Resource
     private ChatEventLogService chatEventLogService;
+
+    @Resource
+    private AppMapper appMapper;
 
     @Resource
     private MemoryProperties memoryProperties;
@@ -68,6 +73,13 @@ public class TurnFlushService {
     }
 
     private void flush(TurnAccumulator accumulator, String errorMessage, boolean stopped) {
+        if (appMapper.selectCountByQuery(QueryWrapper.create()
+                .eq("id", accumulator.getAppId())
+                .eq("isDelete", 0)) == 0) {
+            log.info("应用已删除，跳过本轮落库: appId={}, turnId={}",
+                    accumulator.getAppId(), accumulator.getTurnId());
+            return;
+        }
         boolean failed = StrUtil.isNotBlank(errorMessage);
         String thinking = StrUtil.emptyToNull(accumulator.getThinking());
 

@@ -63,7 +63,6 @@ create table chat_history
     INDEX idx_appId_createTime (appId, createTime) -- 游标查询核心索引
 ) comment '对话历史' collate = utf8mb4_unicode_ci;
 -- 聊天事件日志表（记忆回放的结构化事实源；chat_history 仍为展示历史）
--- 注意：日志表物理删除，不设 isDelete
 create table if not exists chat_event_log
 (
     id               bigint auto_increment comment 'id' primary key,
@@ -83,5 +82,7 @@ create table if not exists chat_event_log
     toolResult       longtext     null comment 'TOOL_RESULT：结果（写库前截断 32KB）',
     userId           bigint       not null comment '用户 id',
     createTime       datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime       datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    isDelete         tinyint  default 0 not null comment '是否删除',
     index idx_appId_id (appId, id)
 ) comment '聊天事件日志' collate = utf8mb4_unicode_ci;

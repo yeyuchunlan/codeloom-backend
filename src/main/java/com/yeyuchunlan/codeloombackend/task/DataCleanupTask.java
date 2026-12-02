@@ -1,0 +1,135 @@
+package com.yeyuchunlan.codeloombackend.task;
+
+import cn.hutool.core.io.FileUtil;
+import cn.hutool.core.util.StrUtil;
+import com.yeyuchunlan.codeloombackend.constant.AppConstant;
+import com.yeyuchunlan.codeloombackend.manager.CosManager;
+import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
+import com.yeyuchunlan.codeloombackend.mapper.UserMapper;
+import com.yeyuchunlan.codeloombackend.model.entity.App;
+import com.yeyuchunlan.codeloombackend.model.entity.User;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.File;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 软删除数据的到期清理任务：应用文件、COS 对象、数据库行。
+ */
+@Slf4j
+@Component
+@ConditionalOnProperty(prefix = "codeloom.cleanup", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class DataCleanupTask {
+
+    @Value("${codeloom.cleanup.retention-days:30}")
+    private int retentionDays;
+
+    @Resource
+    private AppMapper appMapper;
+
+    @Resource
+    private ChatHistoryMapper chatHistoryMapper;
+
+    @Resource
+    private ChatEventLogMapper chatEventLogMapper;
+
+    @Resource
+    private UserMapper userMapper;
+
+    @Resource
+    private CosManager cosManager;
+
+    @Resource
+    private TransactionTemplate transactionTemplate;
+
+    @Scheduled(cron = "${codeloom.cleanup.cron:0 0 3 * * ?}")
+    public void cleanup() {
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
+        cleanupApps(cutoff);
+        cleanupUsers(cutoff);
+    }
+
+    private void cleanupApps(LocalDateTime cutoff) {
+        List<App> apps = appMapper.selectPurgeCandidates(cutoff);
+        int purged = 0;
+        int failed = 0;
+        for (App app : apps) {
+            try {
+                if (!cleanupAppFiles(app)) {
+                    failed++;
+                    log.warn("应用文件清理失败，保留数据库行等待重试: appId={}", app.getId());
+                    continue;
+                }
+                transactionTemplate.executeWithoutResult(status -> {
+                    chatEventLogMapper.deleteByAppIdPhysical(app.getId());
+                    chatHistoryMapper.deleteByAppIdPhysical(app.getId());
+                    appMapper.deleteByIdPhysical(app.getId());
+                });
+                purged++;
+            } catch (Exception e) {
+                failed++;
+                log.error("应用清理失败: appId={}", app.getId(), e);
+            }
+        }
+        log.info("应用到期清理完成: candidates={}, purged={}, failed={}", apps.size(), purged, failed);
+    }
+
+    private boolean cleanupAppFiles(App app) {
+        boolean ok = true;
+        if (StrUtil.isNotBlank(app.getCodeGenType())) {
+            ok = deleteDirectory(AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator
+                    + app.getCodeGenType() + "_" + app.getId());
+        }
+        if (StrUtil.isNotBlank(app.getDeployKey())) {
+            ok = deleteDirectory(AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + app.getDeployKey()) && ok;
+        }
+        if (ok) {
+            try {
+                cosManager.deleteByPrefix("apps/" + app.getId() + "/");
+            } catch (Exception e) {
+                log.error("应用 COS 清理失败: appId={}", app.getId(), e);
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    private void cleanupUsers(LocalDateTime cutoff) {
+        List<User> users = userMapper.selectPurgeCandidates(cutoff);
+        int purged = 0;
+        int failed = 0;
+        for (User user : users) {
+            try {
+                cosManager.deleteByPrefix("users/" + user.getId() + "/");
+                transactionTemplate.executeWithoutResult(status -> userMapper.deleteByIdPhysical(user.getId()));
+                purged++;
+            } catch (Exception e) {
+                failed++;
+                log.error("用户清理失败: userId={}", user.getId(), e);
+            }
+        }
+        log.info("用户到期清理完成: candidates={}, purged={}, failed={}", users.size(), purged, failed);
+    }
+
+    private boolean deleteDirectory(String path) {
+        File dir = new File(path);
+        if (!dir.exists()) {
+            return true;
+        }
+        try {
+            return FileUtil.del(dir);
+        } catch (Exception e) {
+            log.error("目录删除失败: {}", path, e);
+            return false;
+        }
+    }
+}

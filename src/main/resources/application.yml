@@ -71,3 +71,9 @@ codeloom:
   upload:
     # 头像文件大小上限（应用层校验，与 multipart 限制一致）
     avatar-max-size: 2MB
+  cleanup:
+    # 软删除数据保留天数，到期后清理文件、COS 和数据库行
+    enabled: true
+    retention-days: 30
+    # 每天凌晨 3 点执行
+    cron: "0 0 3 * * ?"

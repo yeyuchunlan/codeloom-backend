@@ -71,11 +71,12 @@ public class ImageSearchTool extends BaseTool {
             return buildFailureMessage(memoryId, "图片搜索失败（网络错误）。若暂时无法获取图片，请改用图片占位方案并继续完成页面。");
         }
         JSONArray results = JSONUtil.createArray();
+        long appId = AppProjectContext.fromMemoryId(memoryId).appId();
         for (ImageResult photo : photos) {
             try {
                 results.add(JSONUtil.createObj()
                         .set("title", photo.getTitle())
-                        .set("url", imageAssetManager.fetchAndUpload(photo.getUrl(), "photos")));
+                        .set("url", imageAssetManager.fetchAndUpload(photo.getUrl(), appId, "photos")));
             } catch (Exception e) {
                 log.error("图片转存失败: {}", photo.getUrl(), e);
             }

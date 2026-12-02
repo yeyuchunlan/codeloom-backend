@@ -34,7 +34,6 @@ import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.ScreenshotService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
-import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -70,8 +69,6 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private ChatHistoryService chatHistoryService;
     @Resource
     private ChatEventLogService chatEventLogService;
-    @Resource
-    private ChatMemoryStore redisChatMemoryStore;
     @Resource
     private StreamHandlerExecutor streamHandlerExecutor;
     @Resource
@@ -334,7 +331,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         // 使用虚拟线程异步执行
         Thread.startVirtualThread(() -> {
             // 调用截图服务生成截图并上传
-            String screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl);
+            String screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl, appId);
             // 更新应用封面字段
             App updateApp = new App();
             updateApp.setId(appId);
@@ -346,7 +343,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
 
     /**
-     * 删除应用时关联删除对话历史
+     * 删除应用：先逻辑删应用，再清理运行态并软删关联数据。
      *
      * @param id 应用ID
      * @return 是否成功
@@ -361,32 +358,38 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if (appId <= 0) {
             return false;
         }
-        // 先删除关联的对话历史
+        boolean removed = super.removeById(id);
+        if (!removed) {
+            return false;
+        }
+        // 应用已不可见，后续清理失败只记日志，由定时任务兜底
+        try {
+            appGenerationRegistry.requestCancel(appId);
+        } catch (Exception e) {
+            log.error("取消应用生成失败, appId={}", appId, e);
+        }
+        try {
+            appBuildService.removeStatus(appId);
+        } catch (Exception e) {
+            log.error("清理应用构建状态失败, appId={}", appId, e);
+        }
+        try {
+            appGenerationRegistry.remove(appId);
+        } catch (Exception e) {
+            log.error("清理应用生成注册表失败, appId={}", appId, e);
+        }
+        appLocks.remove(appId);
         try {
             chatHistoryService.deleteByAppId(appId);
         } catch (Exception e) {
-            // 记录日志但不阻止应用删除
-            log.error("删除应用关联对话历史失败: {}", e.getMessage());
+            log.error("删除应用关联对话历史失败, appId={}", appId, e);
         }
-        // 删除关联的事件日志（物理删）
         try {
             chatEventLogService.deleteByAppId(appId);
         } catch (Exception e) {
-            log.error("删除应用关联事件日志失败: {}", e.getMessage());
+            log.error("删除应用关联事件日志失败, appId={}", appId, e);
         }
-        // 删除 Redis 中的会话记忆
-        try {
-            redisChatMemoryStore.deleteMessages(appId);
-        } catch (Exception e) {
-            log.error("删除应用关联会话记忆失败: {}", e.getMessage());
-        }
-        // 删除应用
-        boolean removed = super.removeById(id);
-        if (removed) {
-            // 清理构建状态，避免状态 map 随删除的应用无限增长
-            appBuildService.removeStatus(appId);
-        }
-        return removed;
+        return true;
     }
 
 }

@@ -131,6 +131,26 @@ public class AppGenerationRegistry {
         }
     }
 
+    /**
+     * 应用删除后移除注册信息，避免 entries 按已删应用累积。
+     */
+    public void remove(long appId) {
+        Entry entry = entries.remove(appId);
+        if (entry == null) {
+            return;
+        }
+        synchronized (entry) {
+            entry.running = false;
+            entry.cancelled = false;
+            entry.handle = null;
+            entry.terminator = null;
+            if (entry.turnId != null) {
+                turnApps.remove(entry.turnId, appId);
+                entry.turnId = null;
+            }
+        }
+    }
+
     private Entry current(String turnId) {
         if (turnId == null) {
             return null;

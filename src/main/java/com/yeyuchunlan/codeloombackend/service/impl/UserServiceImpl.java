@@ -8,17 +8,22 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
-import com.yeyuchunlan.codeloombackend.model.dto.user.UserQueryRequest;
-import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.mapper.UserMapper;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserQueryRequest;
+import com.yeyuchunlan.codeloombackend.model.entity.App;
+import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.UserRoleEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
+import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +38,27 @@ import static com.yeyuchunlan.codeloombackend.constant.UserConstant.USER_LOGIN_S
  */
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements UserService{
+
+    @Resource
+    @Lazy
+    private AppService appService;
+
+    @Override
+    public boolean removeById(Serializable id) {
+        if (id == null) {
+            return false;
+        }
+        long userId = Long.parseLong(id.toString());
+        if (userId <= 0) {
+            return false;
+        }
+        List<App> apps = appService.list(QueryWrapper.create().eq("userId", userId));
+        for (App app : apps) {
+            boolean removed = appService.removeById(app.getId());
+            ThrowUtils.throwIf(!removed, ErrorCode.OPERATION_ERROR, "删除用户关联应用失败");
+        }
+        return super.removeById(id);
+    }
 
     @Override
     public long userRegister(String userAccount, String userPassword, String checkPassword) {

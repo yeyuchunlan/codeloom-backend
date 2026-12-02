@@ -1,6 +1,9 @@
 package com.yeyuchunlan.codeloombackend.manager;
 
 import com.qcloud.cos.COSClient;
+import com.qcloud.cos.model.DeleteObjectsRequest;
+import com.qcloud.cos.model.ListObjectsRequest;
+import com.qcloud.cos.model.ObjectListing;
 import com.qcloud.cos.model.PutObjectRequest;
 import com.qcloud.cos.model.PutObjectResult;
 import com.yeyuchunlan.codeloombackend.config.CosClientConfig;
@@ -9,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * COS对象存储管理器
@@ -45,17 +50,77 @@ public class CosManager {
      * @return 文件的访问URL，失败返回null
      */
     public String uploadFile(String key, File file) {
+        String normalizedKey = normalizeKey(key);
         // 上传文件
-        PutObjectResult result = putObject(key, file);
+        PutObjectResult result = putObject(normalizedKey, file);
         if (result != null) {
             // 构建访问URL
-            String url = String.format("%s%s", cosClientConfig.getHost(), key);
+            String host = cosClientConfig.getHost();
+            String normalizedHost = host.endsWith("/") ? host : host + "/";
+            String url = normalizedHost + normalizedKey;
             log.info("文件上传COS成功: {} -> {}", file.getName(), url);
             return url;
         } else {
             log.error("文件上传COS失败，返回结果为空");
             return null;
         }
+    }
+
+    /**
+     * 按前缀批量删除对象（分页，单批最多 1000 个）
+     *
+     * @param prefix 对象前缀，不带前导斜杠
+     * @return 删除的对象数量
+     */
+    public int deleteByPrefix(String prefix) {
+        String normalizedPrefix = normalizePrefix(prefix);
+        if (normalizedPrefix.isEmpty()) {
+            throw new IllegalArgumentException("COS 前缀不能为空");
+        }
+        int total = 0;
+        String marker = null;
+        while (true) {
+            ListObjectsRequest listRequest = new ListObjectsRequest();
+            listRequest.setBucketName(cosClientConfig.getBucket());
+            listRequest.setPrefix(normalizedPrefix);
+            listRequest.setMarker(marker);
+            listRequest.setMaxKeys(1000);
+            ObjectListing listing = cosClient.listObjects(listRequest);
+            List<DeleteObjectsRequest.KeyVersion> keys = new ArrayList<>();
+            listing.getObjectSummaries().forEach(summary ->
+                    keys.add(new DeleteObjectsRequest.KeyVersion(summary.getKey())));
+            if (!keys.isEmpty()) {
+                DeleteObjectsRequest deleteRequest = new DeleteObjectsRequest(cosClientConfig.getBucket());
+                deleteRequest.setKeys(keys);
+                cosClient.deleteObjects(deleteRequest);
+                total += keys.size();
+            }
+            if (!listing.isTruncated()) {
+                break;
+            }
+            marker = listing.getNextMarker();
+            if (marker == null || marker.isBlank()) {
+                break;
+            }
+        }
+        log.info("COS 前缀清理完成: prefix={}, deleted={}", normalizedPrefix, total);
+        return total;
+    }
+
+    private String normalizeKey(String key) {
+        String normalized = key.replace('\\', '/');
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        return normalized;
+    }
+
+    private String normalizePrefix(String prefix) {
+        String normalized = normalizeKey(prefix);
+        if (!normalized.endsWith("/")) {
+            normalized = normalized + "/";
+        }
+        return normalized;
     }
 }
 

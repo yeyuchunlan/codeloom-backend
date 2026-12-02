@@ -53,7 +53,8 @@ public class LogoGenerateTool extends BaseTool {
         String fullPrompt = prompt + "，网站 LOGO 设计，纯白背景，居中构图，简洁现代，画面干净，图片中禁止包含任何文字、字母和数字";
         try {
             String tempImageUrl = dashScopeManager.generateImage(fullPrompt);
-            String cosUrl = imageAssetManager.fetchAndUpload(tempImageUrl, "logos");
+            long appId = AppProjectContext.fromMemoryId(memoryId).appId();
+            String cosUrl = imageAssetManager.fetchAndUpload(tempImageUrl, appId, "logos");
             log.info("LOGO 生成并转存成功: {}", cosUrl);
             return cosUrl;
         } catch (Exception e) {
