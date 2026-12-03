@@ -4,6 +4,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.logicdelete.LogicDeleteManager;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import com.yeyuchunlan.codeloombackend.manager.CosManager;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
@@ -12,6 +13,7 @@ import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.mapper.UserMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,9 +93,9 @@ public class DataCleanupTask {
 
     private boolean cleanupAppFiles(App app) {
         boolean ok = true;
-        if (StrUtil.isNotBlank(app.getCodeGenType())) {
-            ok = deleteDirectory(AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator
-                    + app.getCodeGenType() + "_" + app.getId());
+        CodeGenTypeEnum codeGenType = CodeGenTypeEnum.getEnumByValue(app.getCodeGenType());
+        if (codeGenType != null) {
+            ok = deleteDirectory(AppProjectContext.of(app.getId(), codeGenType).projectRoot().toString());
         }
         if (StrUtil.isNotBlank(app.getDeployKey())) {
             ok = deleteDirectory(AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + app.getDeployKey()) && ok;

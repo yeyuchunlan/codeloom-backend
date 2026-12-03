@@ -67,7 +67,6 @@ create table if not exists chat_event_log
 (
     id               bigint auto_increment comment 'id' primary key,
     appId            bigint       not null comment '应用 id',
-    memoryId         varchar(64)  not null comment '记忆 id（当前为裸 appId，与 Redis key 一致）',
     turnId           varchar(64)  not null comment '一轮对话标识',
     seq              int          not null comment '同一轮内事件顺序，从 0 开始',
     round            int          not null default 0 comment '工具轮序号（0=非工具事件）',

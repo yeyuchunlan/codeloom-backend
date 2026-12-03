@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 
 import java.time.LocalDateTime;
@@ -45,13 +46,13 @@ public class ChatHistoryController {
      * @return 对话历史分页
      */
     @GetMapping("/app/{appId}")
-    public BaseResponse<Page<ChatHistory>> listAppChatHistory(@PathVariable Long appId,
+    public BaseResponse<Page<ChatHistoryVO>> listAppChatHistory(@PathVariable Long appId,
                                                               @RequestParam(defaultValue = "10") int pageSize,
                                                               @RequestParam(required = false) LocalDateTime lastCreateTime,
                                                               HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         Page<ChatHistory> result = chatHistoryService.listAppChatHistoryByPage(appId, pageSize, lastCreateTime, loginUser);
-        return ResultUtils.success(result);
+        return ResultUtils.success(toChatHistoryVOPage(result));
     }
 
 
@@ -63,14 +64,23 @@ public class ChatHistoryController {
      */
     @PostMapping("/admin/list/page/vo")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<ChatHistory>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
+    public BaseResponse<Page<ChatHistoryVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
         ThrowUtils.throwIf(chatHistoryQueryRequest == null, ErrorCode.PARAMS_ERROR);
         long pageNum = chatHistoryQueryRequest.getPageNum();
         long pageSize = chatHistoryQueryRequest.getPageSize();
         // 查询数据
         QueryWrapper queryWrapper = chatHistoryService.getQueryWrapper(chatHistoryQueryRequest);
         Page<ChatHistory> result = chatHistoryService.page(Page.of(pageNum, pageSize), queryWrapper);
-        return ResultUtils.success(result);
+        return ResultUtils.success(toChatHistoryVOPage(result));
+    }
+
+    /**
+     * 将对话历史实体分页转换为视图对象分页。
+     */
+    private Page<ChatHistoryVO> toChatHistoryVOPage(Page<ChatHistory> page) {
+        Page<ChatHistoryVO> voPage = new Page<>(page.getPageNumber(), page.getPageSize(), page.getTotalRow());
+        voPage.setRecords(chatHistoryService.getChatHistoryVOList(page.getRecords()));
+        return voPage;
     }
 
 }

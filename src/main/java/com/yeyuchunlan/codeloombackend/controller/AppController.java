@@ -2,9 +2,9 @@ package com.yeyuchunlan.codeloombackend.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.annotation.AuthCheck;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.DeleteRequest;
@@ -24,10 +24,12 @@ import com.yeyuchunlan.codeloombackend.ratelimit.enums.RateLimitType;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import com.yeyuchunlan.codeloombackend.service.ProjectDownloadService;
+import com.yeyuchunlan.codeloombackend.utils.JsonUtils;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.swagger.v3.oas.annotations.Hidden;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -62,6 +64,8 @@ public class AppController {
     private AppBuildService appBuildService;
     @Resource
     private UserService userService;
+    @Resource
+    private JsonUtils jsonUtils;
 
 
     /**
@@ -89,6 +93,7 @@ public class AppController {
      * @return 更新结果
      */
     @PostMapping("/update")
+    @CacheEvict(value = AppConstant.GOOD_APP_CACHE_NAME, allEntries = true)
     public BaseResponse<Boolean> updateApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
         if (appUpdateRequest == null || appUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -114,7 +119,7 @@ public class AppController {
 
 
     /**
-     * 删除应用（用户只能删除自己的应用）
+     * 删除应用（仅本人或管理员）
      *
      * @param deleteRequest 删除请求
      * @param request       请求
@@ -122,7 +127,7 @@ public class AppController {
      */
     @PostMapping("/delete")
     public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);
@@ -189,7 +194,7 @@ public class AppController {
      */
     @PostMapping("/good/list/page/vo")
     @Cacheable(
-            value = "good_app_page",
+            value = AppConstant.GOOD_APP_CACHE_NAME,
             key = "T(com.yeyuchunlan.codeloombackend.utils.CacheKeyUtils).generateKey(#appQueryRequest)",
             condition = "#appQueryRequest.pageNum <= 10"
     )
@@ -221,7 +226,7 @@ public class AppController {
     @PostMapping("/admin/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> deleteAppByAdmin(@RequestBody DeleteRequest deleteRequest) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         long id = deleteRequest.getId();
@@ -240,6 +245,7 @@ public class AppController {
      */
     @PostMapping("/admin/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @CacheEvict(value = AppConstant.GOOD_APP_CACHE_NAME, allEntries = true)
     public BaseResponse<Boolean> updateAppByAdmin(@RequestBody AppAdminUpdateRequest appAdminUpdateRequest) {
         if (appAdminUpdateRequest == null || appAdminUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -309,7 +315,7 @@ public class AppController {
                 .map(chunk -> {
                     // 将内容包装成JSON对象
                     Map<String, String> wrapper = Map.of("d", chunk);
-                    String jsonData = JSONUtil.toJsonStr(wrapper);
+                    String jsonData = jsonUtils.toJson(wrapper);
                     return ServerSentEvent.<String>builder()
                             .data(jsonData)
                             .build();
@@ -337,7 +343,7 @@ public class AppController {
                     );
                     return Flux.just(ServerSentEvent.<String>builder()
                             .event("business-error")
-                            .data(JSONUtil.toJsonStr(errorData))
+                            .data(jsonUtils.toJson(errorData))
                             .build());
                 })
                 .concatWith(Mono.just(
@@ -383,7 +389,7 @@ public class AppController {
         Flux<ServerSentEvent<String>> statusEvents = appBuildService.streamStatus(appId)
                 .map(status -> ServerSentEvent.<String>builder()
                         .event("status")
-                        .data(JSONUtil.toJsonStr(status))
+                        .data(jsonUtils.toJson(status))
                         .build());
         // 心跳注释，避免代理按空闲时间断连；状态流结束（如应用被删除）时心跳也结束
         Flux<ServerSentEvent<String>> heartbeats = Flux.interval(Duration.ofSeconds(15))
@@ -449,6 +455,7 @@ public class AppController {
      * @return 部署 URL
      */
     @PostMapping("/deploy")
+    @CacheEvict(value = AppConstant.GOOD_APP_CACHE_NAME, allEntries = true)
     public BaseResponse<String> deployApp(@RequestBody AppDeployRequest appDeployRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(appDeployRequest == null, ErrorCode.PARAMS_ERROR);
         Long appId = appDeployRequest.getAppId();
@@ -485,17 +492,16 @@ public class AppController {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限下载该应用代码");
         }
         // 4. 构建应用代码目录路径（生成目录，非部署目录）
-        String codeGenType = app.getCodeGenType();
-        String sourceDirName = codeGenType + "_" + appId;
-        String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+        CodeGenTypeEnum codeGenType = CodeGenTypeEnum.getEnumByValue(app.getCodeGenType());
+        ThrowUtils.throwIf(codeGenType == null, ErrorCode.SYSTEM_ERROR, "不支持的代码生成类型");
+        File sourceDir = AppProjectContext.of(appId, codeGenType).projectRoot().toFile();
         // 5. 检查代码目录是否存在
-        File sourceDir = new File(sourceDirPath);
         ThrowUtils.throwIf(!sourceDir.exists() || !sourceDir.isDirectory(),
                 ErrorCode.NOT_FOUND_ERROR, "应用代码不存在，请先生成代码");
         // 6. 生成下载文件名（不建议添加中文内容）
         String downloadFileName = String.valueOf(appId);
         // 7. 调用通用下载服务
-        projectDownloadService.downloadProjectAsZip(sourceDirPath, downloadFileName, response);
+        projectDownloadService.downloadProjectAsZip(sourceDir.getPath(), downloadFileName, response);
     }
 
 }

@@ -6,8 +6,10 @@ import com.mybatisflex.core.service.IService;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 对话历史 服务层。
@@ -69,4 +71,20 @@ public interface ChatHistoryService extends IService<ChatHistory> {
     Page<ChatHistory> listAppChatHistoryByPage(Long appId, int pageSize,
                                                LocalDateTime lastCreateTime,
                                                User loginUser);
+
+    /**
+     * 获取脱敏的对话历史视图对象。
+     *
+     * @param chatHistory 对话历史实体
+     * @return 对话历史视图对象
+     */
+    ChatHistoryVO getChatHistoryVO(ChatHistory chatHistory);
+
+    /**
+     * 获取脱敏的对话历史视图对象列表。
+     *
+     * @param chatHistoryList 对话历史实体列表
+     * @return 对话历史视图对象列表
+     */
+    List<ChatHistoryVO> getChatHistoryVOList(List<ChatHistory> chatHistoryList);
 }

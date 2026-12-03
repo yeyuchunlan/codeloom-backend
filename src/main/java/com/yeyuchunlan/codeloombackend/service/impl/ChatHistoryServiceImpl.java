@@ -1,5 +1,7 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
@@ -13,6 +15,7 @@ import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import jakarta.annotation.Resource;
@@ -21,6 +24,9 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 对话历史 服务层实现。
@@ -125,5 +131,23 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         return this.page(Page.of(1, pageSize), queryWrapper);
     }
 
+    @Override
+    public ChatHistoryVO getChatHistoryVO(ChatHistory chatHistory) {
+        if (chatHistory == null) {
+            return null;
+        }
+        ChatHistoryVO chatHistoryVO = new ChatHistoryVO();
+        BeanUtil.copyProperties(chatHistory, chatHistoryVO);
+        return chatHistoryVO;
+    }
 
+    @Override
+    public List<ChatHistoryVO> getChatHistoryVOList(List<ChatHistory> chatHistoryList) {
+        if (CollUtil.isEmpty(chatHistoryList)) {
+            return new ArrayList<>();
+        }
+        return chatHistoryList.stream()
+                .map(this::getChatHistoryVO)
+                .collect(Collectors.toList());
+    }
 }

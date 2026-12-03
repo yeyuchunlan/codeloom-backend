@@ -1,9 +1,10 @@
 package com.yeyuchunlan.codeloombackend.exception;
 
-import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.ResultUtils;
+import com.yeyuchunlan.codeloombackend.utils.JsonUtils;
 import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.annotation.Resource;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,6 +26,9 @@ import java.util.Map;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    @Resource
+    private JsonUtils jsonUtils;
 
     @ExceptionHandler(BusinessException.class)
     public BaseResponse<?> businessExceptionHandler(BusinessException e) {
@@ -94,7 +98,7 @@ public class GlobalExceptionHandler {
                     "code", errorCode,
                     "message", errorMessage
             );
-            String errorJson = JSONUtil.toJsonStr(errorData);
+            String errorJson = jsonUtils.toJson(errorData);
             // 与流式输出使用同一通道（OutputStream），避免 getWriter 与 getOutputStream 冲突
             ServletOutputStream outputStream = response.getOutputStream();
             outputStream.write(("event: business-error\ndata: " + errorJson + "\n\n")

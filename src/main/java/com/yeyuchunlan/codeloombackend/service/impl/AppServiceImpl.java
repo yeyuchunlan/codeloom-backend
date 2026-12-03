@@ -11,6 +11,7 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGenTypeRoutingService;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGenTypeRoutingServiceFactory;
 import com.yeyuchunlan.codeloombackend.ai.AppGenerationRegistry;
+import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import com.yeyuchunlan.codeloombackend.core.AiCodeGeneratorFacade;
 import com.yeyuchunlan.codeloombackend.core.handler.StreamHandlerExecutor;
@@ -36,6 +37,9 @@ import com.yeyuchunlan.codeloombackend.service.ScreenshotService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -80,6 +84,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     @Resource
     private AppGenerationRegistry appGenerationRegistry;
+
+    @Resource
+    private CacheManager cacheManager;
 
     /**
      * 按应用的生成锁：同一应用同一时刻只允许一个生成流程。
@@ -169,11 +176,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         // 3. 将用户列表转换为 id -> UserVO 的映射，便于按用户 id 直接取值
         Map<Long, UserVO> userVOMap = userService.listByIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, userService::getUserVO));
-        // 4. 逐个转换为 VO，并用批量查询得到的用户信息填充关联用户字段
+        // 4. 逐个转换为 VO，直接用批量查询到的用户信息填充，不再逐条查询
         return appList.stream().map(app -> {
-            AppVO appVO = getAppVO(app);
-            UserVO userVO = userVOMap.get(app.getUserId());
-            appVO.setUser(userVO);
+            AppVO appVO = new AppVO();
+            BeanUtil.copyProperties(app, appVO);
+            appVO.setUser(userVOMap.get(app.getUserId()));
             return appVO;
         }).collect(Collectors.toList());
     }
@@ -268,16 +275,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             deployKey = RandomUtil.randomString(6);
         }
         // 5. 获取代码生成类型，构建源目录路径
-        String codeGenType = app.getCodeGenType();
-        String sourceDirName = codeGenType + "_" + appId;
-        String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+        CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(app.getCodeGenType());
+        ThrowUtils.throwIf(codeGenTypeEnum == null, ErrorCode.SYSTEM_ERROR, "不支持的代码生成类型");
+        File sourceDir = AppProjectContext.of(appId, codeGenTypeEnum).projectRoot().toFile();
         // 6. 检查源目录是否存在
-        File sourceDir = new File(sourceDirPath);
         if (!sourceDir.exists() || !sourceDir.isDirectory()) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "应用代码不存在，请先生成代码");
         }
         // 7. Vue 项目直接使用自动构建好的 dist，不再同步打包
-        CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         if (codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT) {
             BuildStatusVO buildStatus = appBuildService.getStatus(appId);
             ThrowUtils.throwIf(BuildStatusEnum.BUILDING.getValue().equals(buildStatus.getStatus()),
@@ -287,7 +292,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             ThrowUtils.throwIf(!BuildStatusEnum.SUCCESS.getValue().equals(buildStatus.getStatus()),
                     ErrorCode.OPERATION_ERROR, "应用尚未构建，请先生成或重新构建");
             // 检查 dist 目录是否存在
-            File distDir = new File(sourceDirPath, "dist");
+            File distDir = new File(sourceDir, "dist");
             ThrowUtils.throwIf(!new File(distDir, "index.html").exists(),
                     ErrorCode.SYSTEM_ERROR, "构建产物不存在，请重新构建");
             // 将 dist 目录作为部署源
@@ -338,6 +343,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             updateApp.setCover(screenshotUrl);
             boolean updated = this.updateById(updateApp);
             ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "更新应用封面字段失败");
+            // 封面是精选列表字段，更新后清掉缓存避免最长 5 分钟的旧封面
+            Cache goodAppCache = cacheManager.getCache(AppConstant.GOOD_APP_CACHE_NAME);
+            if (goodAppCache != null) {
+                goodAppCache.clear();
+            }
         });
     }
 
@@ -349,6 +359,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
      * @return 是否成功
      */
     @Override
+    @CacheEvict(value = AppConstant.GOOD_APP_CACHE_NAME, allEntries = true)
     public boolean removeById(Serializable id) {
         if (id == null) {
             return false;

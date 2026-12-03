@@ -33,9 +33,6 @@ public class ChatEventLog implements Serializable {
     @Column("appId")
     private Long appId;
 
-    @Column("memoryId")
-    private String memoryId;
-
     @Column("turnId")
     private String turnId;
 

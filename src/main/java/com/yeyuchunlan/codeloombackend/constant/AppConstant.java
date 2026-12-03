@@ -13,6 +13,11 @@ public interface AppConstant {
     Integer DEFAULT_APP_PRIORITY = 0;
 
     /**
+     * 精选应用列表缓存名
+     */
+    String GOOD_APP_CACHE_NAME = "good_app_page";
+
+    /**
      * 应用生成目录
      */
     String CODE_OUTPUT_ROOT_DIR = System.getProperty("user.dir") + "/tmp/code_output";

@@ -1,10 +1,11 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
-import com.yeyuchunlan.codeloombackend.constant.AppConstant;
+import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.core.builder.VueBuildResult;
 import com.yeyuchunlan.codeloombackend.core.builder.VueProjectBuilder;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStageEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
+import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import jakarta.annotation.Resource;
@@ -196,7 +197,7 @@ public class AppBuildServiceImpl implements AppBuildService {
     }
 
     private String projectPath(Long appId) {
-        return AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + "vue_project_" + appId;
+        return AppProjectContext.of(appId, CodeGenTypeEnum.VUE_PROJECT).projectRoot().toString();
     }
 
     /**

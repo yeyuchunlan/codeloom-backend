@@ -139,7 +139,6 @@ public class TurnFlushService {
                                                       String role, String eventType) {
         return ChatEventLog.builder()
                 .appId(accumulator.getAppId())
-                .memoryId(String.valueOf(accumulator.getAppId()))
                 .turnId(accumulator.getTurnId())
                 .seq(seq)
                 .round(round)

@@ -85,10 +85,10 @@ public class AuthInterceptor {
      */
     @Around("@annotation(authCheck)")
     public Object doInterceptor(ProceedingJoinPoint joinPoint, AuthCheck authCheck) throws Throwable {
-        // codegen-html-system-prompt.txt. 取出注解上配置的角色要求字符串。
+        // 1. 取出注解上配置的角色要求字符串。
         //    AuthCheck#mustRole 的默认值是空字符串 ""，即「标了注解但没指定角色」= 只要求登录，不限制角色。
         String mustRole = authCheck.mustRole();
-        // codegen-multi-file-system-prompt.txt. 拿到本次 HTTP 请求的 request 对象。
+        // 2. 拿到本次 HTTP 请求的 request 对象。
         //    切面方法不是 Controller，参数里天生没有 request，所以绕一圈去「请求上下文」里取：
         //    RequestContextHolder 由 Spring 为每个请求维护（底层是 ThreadLocal，同一请求线程内随时可取），
         //    它返回的是父类型 RequestAttributes，必须强转成 ServletRequestAttributes 才能拿到 HttpServletRequest。
