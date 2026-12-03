@@ -14,7 +14,14 @@ import com.yeyuchunlan.codeloombackend.constant.UserConstant;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
-import com.yeyuchunlan.codeloombackend.model.dto.app.*;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppAddRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppAdminUpdateRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppBuildRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppChatCancelRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppDeployRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.app.AppUpdateRequest;
+import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
@@ -22,20 +29,25 @@ import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.ratelimit.annotation.RateLimit;
 import com.yeyuchunlan.codeloombackend.ratelimit.enums.RateLimitType;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
-import com.yeyuchunlan.codeloombackend.service.UserService;
+import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ProjectDownloadService;
+import com.yeyuchunlan.codeloombackend.service.UserService;
 import com.yeyuchunlan.codeloombackend.utils.JsonUtils;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
-import org.springframework.web.bind.annotation.*;
-import com.yeyuchunlan.codeloombackend.model.entity.App;
-import com.yeyuchunlan.codeloombackend.service.AppService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -55,7 +67,6 @@ import java.util.Map;
 @RequestMapping("/app")
 public class AppController {
 
-
     @Resource
     private ProjectDownloadService projectDownloadService;
     @Resource
@@ -66,7 +77,6 @@ public class AppController {
     private UserService userService;
     @Resource
     private JsonUtils jsonUtils;
-
 
     /**
      * 创建应用
@@ -83,7 +93,6 @@ public class AppController {
         Long appId = appService.createApp(appAddRequest, loginUser);
         return ResultUtils.success(appId);
     }
-
 
     /**
      * 更新应用（用户只能更新自己的应用名称）
@@ -117,7 +126,6 @@ public class AppController {
         return ResultUtils.success(true);
     }
 
-
     /**
      * 删除应用（仅本人或管理员）
      *
@@ -142,7 +150,6 @@ public class AppController {
         boolean result = appService.removeById(id);
         return ResultUtils.success(result);
     }
-
 
     /**
      * 根据 id 获取应用详情
@@ -216,7 +223,6 @@ public class AppController {
         return ResultUtils.success(appVOPage);
     }
 
-
     /**
      * 删除应用（管理员）
      *
@@ -283,9 +289,6 @@ public class AppController {
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
     }
-
-
-
 
     /**
      * 应用聊天生成代码（流式 SSE）
@@ -466,8 +469,6 @@ public class AppController {
         String deployUrl = appService.deployApp(appId, loginUser);
         return ResultUtils.success(deployUrl);
     }
-
-
 
     /**
      * 下载应用代码

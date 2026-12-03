@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.model.vo;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
@@ -10,6 +11,9 @@ import java.time.LocalDateTime;
  */
 @Data
 public class ChatEventAppSummaryVO implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * 应用 id

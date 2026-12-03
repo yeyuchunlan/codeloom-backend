@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.model.vo;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
@@ -37,5 +38,6 @@ public class BuildStatusVO implements Serializable {
      */
     private Long updatedTime;
 
+    @Serial
     private static final long serialVersionUID = 1L;
 }

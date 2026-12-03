@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.model.dto.app;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 /**
  * 应用管理更新请求
@@ -31,5 +32,6 @@ public class AppAdminUpdateRequest implements Serializable {
      */
     private Integer priority;
 
+    @Serial
     private static final long serialVersionUID = 1L;
 }

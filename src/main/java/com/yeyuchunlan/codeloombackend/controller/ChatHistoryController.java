@@ -9,18 +9,22 @@ import com.yeyuchunlan.codeloombackend.constant.UserConstant;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
+import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
-import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
-import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 对话历史 控制层。
@@ -54,7 +58,6 @@ public class ChatHistoryController {
         Page<ChatHistory> result = chatHistoryService.listAppChatHistoryByPage(appId, pageSize, lastCreateTime, loginUser);
         return ResultUtils.success(toChatHistoryVOPage(result));
     }
-
 
     /**
      * 管理员分页查询所有对话历史

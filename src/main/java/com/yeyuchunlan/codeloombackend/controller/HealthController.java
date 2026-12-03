@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/health")
 public class HealthController {
 
-    @GetMapping("/")
+    @GetMapping
     public BaseResponse<String> healthCheck() {
-        return ResultUtils.success( "ok");
+        return ResultUtils.success("ok");
     }
 }

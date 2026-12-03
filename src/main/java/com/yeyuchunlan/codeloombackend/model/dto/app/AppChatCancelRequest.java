@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.model.dto.app;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
@@ -9,6 +10,9 @@ import java.io.Serializable;
  */
 @Data
 public class AppChatCancelRequest implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * 应用 id

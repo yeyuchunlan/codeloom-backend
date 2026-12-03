@@ -1,6 +1,5 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
-
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
@@ -18,14 +17,25 @@ import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.manager.ImageAssetManager;
-import com.yeyuchunlan.codeloombackend.model.dto.user.*;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserAddRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserLoginRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserPasswordUpdateRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserQueryRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserRegisterRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserSelfUpdateRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserUpdateRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
@@ -33,7 +43,6 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
-
 
 /**
  * 用户 控制层。
@@ -70,7 +79,7 @@ public class UserController {
      * @param userRegisterRequest 用户注册请求
      * @return 注册结果
      */
-    @PostMapping("register")
+    @PostMapping("/register")
     public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
         // 校验参数
         ThrowUtils.throwIf(userRegisterRequest == null, ErrorCode.PARAMS_ERROR);

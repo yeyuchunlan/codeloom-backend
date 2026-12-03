@@ -2,6 +2,7 @@ package com.yeyuchunlan.codeloombackend.model.dto.app;
 
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 /**
  * 添加应用请求
@@ -16,5 +17,6 @@ public class AppAddRequest implements Serializable {
      */
     private String initPrompt;
 
+    @Serial
     private static final long serialVersionUID = 1L;
 }
