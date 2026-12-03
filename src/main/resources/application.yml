@@ -71,6 +71,12 @@ codeloom:
   upload:
     # 头像文件大小上限（应用层校验，与 multipart 限制一致）
     avatar-max-size: 2MB
+  build:
+    # 同时执行的 Vue 构建数量上限（会再收敛到核数以内）
+    max-concurrent: 4
+  deploy:
+    # 生成应用的访问地址前缀，部署链接和截图 URL 都基于它拼接
+    host: http://localhost
   cleanup:
     # 软删除数据保留天数，到期后清理文件、COS 和数据库行
     enabled: true

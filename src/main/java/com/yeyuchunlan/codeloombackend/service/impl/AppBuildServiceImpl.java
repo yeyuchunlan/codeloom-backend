@@ -8,8 +8,10 @@ import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
@@ -28,16 +30,22 @@ import java.util.concurrent.Semaphore;
 public class AppBuildServiceImpl implements AppBuildService {
 
     /**
-     * 同时执行的构建数量上限，避免多人同时生成时 npm 进程把机器资源打满
+     * 同时执行的构建数量上限（引擎会再收敛到核数以内），避免多人同时生成时 npm 进程把机器资源打满
      */
-    private static final int MAX_CONCURRENT_BUILDS = Math.max(2,
-            Math.min(4, Runtime.getRuntime().availableProcessors()));
+    @Value("${codeloom.build.max-concurrent:4}")
+    private int maxConcurrentBuilds;
 
     @Resource
     private VueProjectBuilder vueProjectBuilder;
 
     private final ConcurrentHashMap<Long, AppBuildState> states = new ConcurrentHashMap<>();
-    private final Semaphore buildSemaphore = new Semaphore(MAX_CONCURRENT_BUILDS, true);
+    private Semaphore buildSemaphore;
+
+    @PostConstruct
+    private void initBuildSemaphore() {
+        int permits = Math.max(1, Math.min(maxConcurrentBuilds, Runtime.getRuntime().availableProcessors()));
+        buildSemaphore = new Semaphore(permits, true);
+    }
 
     @Override
     public BuildStatusVO triggerBuild(Long appId) {

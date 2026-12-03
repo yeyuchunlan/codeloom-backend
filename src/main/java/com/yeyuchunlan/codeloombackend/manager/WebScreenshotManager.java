@@ -128,10 +128,20 @@ public class WebScreenshotManager {
      */
     private static WebDriver initChromeDriver(int width, int height) {
         try {
-            // 自动管理 ChromeDriver
-            WebDriverManager.chromedriver().setup();
+            // 容器内用系统自带的 chromium/chromedriver，避免运行时联网下载驱动
+            String driverPath = System.getenv("CODELOOM_CHROME_DRIVER");
+            String chromeBin = System.getenv("CODELOOM_CHROME_BIN");
+            if (StrUtil.isNotBlank(driverPath)) {
+                System.setProperty("webdriver.chrome.driver", driverPath);
+            } else {
+                // 自动管理 ChromeDriver
+                WebDriverManager.chromedriver().setup();
+            }
             // 配置 Chrome 选项
             ChromeOptions options = new ChromeOptions();
+            if (StrUtil.isNotBlank(chromeBin)) {
+                options.setBinary(chromeBin);
+            }
             // DOMContentLoaded 后就返回，不等图片等子资源全部加载完（否则重页面会触发 pageLoadTimeout）
             options.setPageLoadStrategy(PageLoadStrategy.EAGER);
             // 无头模式
