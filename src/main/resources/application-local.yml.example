@@ -1,0 +1,67 @@
+# 本地敏感配置模板：复制为 application-local.yml 后填写真实值
+# application-local.yml 已被 .gitignore 忽略，不要提交真实密钥
+
+# AI（DeepSeek）
+langchain4j:
+  open-ai:
+    # 流式聊天模型：HTML / 多文件生成
+    streaming-chat-model:
+      base-url: https://api.deepseek.com
+      api-key: your-deepseek-api-key
+      model-name: deepseek-flash
+      reasoning-effort: low
+      # 历史思考随请求回传；遇到 400 可关闭
+      send-thinking: true
+      log-requests: true
+      log-responses: true
+      max-tokens: 393216
+      timeout: 300s
+      # 禁止 br 压缩：避免响应体被截断
+      custom-headers:
+        Accept-Encoding: identity
+    # 推理模型：Vue 工程生成
+    reasoning-streaming-chat-model:
+      base-url: https://api.deepseek.com
+      api-key: your-deepseek-api-key
+      model-name: deepseek-v4-pro
+      max-tokens: 393216
+      reasoning-effort: high
+      send-thinking: true
+      log-requests: true
+      log-responses: true
+      timeout: 300s
+      custom-headers:
+        Accept-Encoding: identity
+    # 路由模型：简单分类任务
+    routing-chat-model:
+      base-url: https://api.deepseek.com
+      api-key: your-deepseek-api-key
+      model-name: deepseek-flash
+      log-requests: true
+      log-responses: true
+      timeout: 300s
+      custom-headers:
+        Accept-Encoding: identity
+
+# 腾讯云 COS
+cos:
+  client:
+    host: https://your-bucket.cos.your-region.myqcloud.com
+    secretId: your-cos-secret-id
+    secretKey: your-cos-secret-key
+    region: ap-beijing
+    bucket: your-bucket
+
+# DeepSeek 联网搜索（Search API，按成功请求计费）
+deepseek:
+  search:
+    api-key: your-deepseek-api-key
+
+# Pixabay 图片搜索（免费 key：https://pixabay.com/api/docs/）
+pixabay:
+  api-key: your-pixabay-api-key
+
+# 阿里云百炼生图
+dashscope:
+  api-key: your-dashscope-api-key
+  model: qwen-image-2.0

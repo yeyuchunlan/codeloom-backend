@@ -1,0 +1,38 @@
+name: codeloom
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  codeloom-backend:
+    build: .
+    image: codeloom-backend:prod
+    container_name: codeloom-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: "8124"
+    ports:
+      # 只绑 127.0.0.1：对外唯一入口是宝塔的 Nginx
+      - "127.0.0.1:8124:8124"
+    volumes:
+      - ./app/app.jar:/app/app.jar:ro
+      - ./config:/app/config:ro
+      # 代码生成、部署产物、截图临时文件；Nginx 的 /s/ 也从这里读
+      - ./tmp:/app/tmp
+    extra_hosts:
+      # 容器内 Chrome 截图时访问自己的部署域名，走宿主机网关最稳
+      - "codeloom.pixark.cloud:host-gateway"
+    mem_limit: 1536m
+    logging: *logging
+
+networks:
+  default:
+    # 加入 pixark 的 compose 网络，按服务名连 mysql / redis
+    name: pixark_default
+    external: true

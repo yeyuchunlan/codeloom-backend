@@ -4,6 +4,10 @@ application-local.yml
 /docs/
 /tmp/
 target/
+# 部署目录的运行时文件
+deploy/.env
+deploy/app/
+deploy/tmp/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
