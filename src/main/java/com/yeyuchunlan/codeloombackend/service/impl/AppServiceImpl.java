@@ -35,6 +35,7 @@ import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.ScreenshotService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -92,10 +93,23 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     @Value("${codeloom.deploy.host}")
     private String deployHost;
 
+    @Value("${codeloom.ai.max-concurrent:8}")
+    private int maxConcurrentAiTurns;
+
     /**
      * 按应用的生成锁：同一应用同一时刻只允许一个生成流程。
      */
     private final ConcurrentHashMap<Long, Semaphore> appLocks = new ConcurrentHashMap<>();
+
+    /**
+     * 全局 AI 生成并发上限：跨应用、跨用户兜底，超限直接拒绝而不是排队占线程。
+     */
+    private Semaphore aiTurnSemaphore;
+
+    @PostConstruct
+    private void initAiTurnSemaphore() {
+        aiTurnSemaphore = new Semaphore(Math.max(1, maxConcurrentAiTurns));
+    }
 
 
     @Override
@@ -212,6 +226,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if (!lock.tryAcquire()) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "该应用正在生成中，请稍后再试");
         }
+        // 全局并发兜底：校验都通过后再占名额，避免被拒绝的请求写历史或占应用锁
+        if (!aiTurnSemaphore.tryAcquire()) {
+            lock.release();
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUEST, "当前生成任务较多，请稍后再试");
+        }
         try {
             // 6. 通过校验后，添加用户消息到对话历史
             chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
@@ -239,10 +258,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
                     .doFinally(signal -> {
                         appGenerationRegistry.clear(appId);
                         lock.release();
+                        aiTurnSemaphore.release();
                     });
         } catch (RuntimeException e) {
             appGenerationRegistry.clear(appId);
             lock.release();
+            aiTurnSemaphore.release();
             throw e;
         }
     }

@@ -23,13 +23,31 @@ public interface ChatEventLogService extends IService<ChatEventLog> {
     boolean saveBatchEvents(List<ChatEventLog> events);
 
     /**
-     * 按 id 倒序取最近事件，再反转成正序（供记忆回放）。
+     * 按 id 倒序分页取事件，供 token 预算内的记忆回放。
+     *
+     * @param appId    应用 id
+     * @param afterId  下界（不含），null 表示不限
+     * @param beforeId 上界（不含），null 表示从最新开始
+     * @param limit    条数上限
+     * @return id 倒序的事件列表
+     */
+    List<ChatEventLog> listForReplayDesc(Long appId, Long afterId, Long beforeId, int limit);
+
+    /**
+     * 取某应用最新一条上下文摘要事件。
      *
      * @param appId 应用 id
-     * @param limit 条数上限
-     * @return 时间正序的事件列表
+     * @return 摘要事件，不存在返回 null
      */
-    List<ChatEventLog> listRecentForReplay(Long appId, int limit);
+    ChatEventLog getLatestSummary(Long appId);
+
+    /**
+     * 取某应用当前最大的事件 id。
+     *
+     * @param appId 应用 id
+     * @return 最大事件 id，无事件返回 null
+     */
+    Long getLatestEventId(Long appId);
 
     /**
      * 软删除某应用的全部事件。

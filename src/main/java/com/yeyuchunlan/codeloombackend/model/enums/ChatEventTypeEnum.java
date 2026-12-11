@@ -12,7 +12,8 @@ public enum ChatEventTypeEnum {
     ASSISTANT_TOOL_ROUND("工具调用轮", "ASSISTANT_TOOL_ROUND"),
     TOOL_RESULT("工具执行结果", "TOOL_RESULT"),
     ASSISTANT_FINAL("最终回复", "ASSISTANT_FINAL"),
-    ERROR("错误", "ERROR");
+    ERROR("错误", "ERROR"),
+    CONTEXT_SUMMARY("上下文摘要", "CONTEXT_SUMMARY");
 
     private final String text;
 

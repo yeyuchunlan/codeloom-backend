@@ -60,6 +60,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "COUNT(CASE WHEN eventType = 'TOOL_RESULT' THEN 1 END) AS toolCount, "
             + "CASE "
             + "WHEN MAX(CASE WHEN eventType = 'ERROR' THEN 1 ELSE 0 END) = 1 THEN 'failed' "
+            + "WHEN MAX(CASE WHEN eventType = 'CONTEXT_SUMMARY' THEN 1 ELSE 0 END) = 1 THEN 'summary' "
             + "WHEN MAX(CASE WHEN eventType = 'ASSISTANT_FINAL' THEN 1 ELSE 0 END) = 0 THEN 'stopped' "
             + "WHEN MAX(CASE WHEN eventType = 'ASSISTANT_FINAL' "
             + "AND content LIKE '%（已停止生成）%' THEN 1 ELSE 0 END) = 1 THEN 'stopped' "

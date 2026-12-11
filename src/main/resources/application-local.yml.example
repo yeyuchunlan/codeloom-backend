@@ -14,7 +14,8 @@ langchain4j:
       send-thinking: true
       log-requests: true
       log-responses: true
-      max-tokens: 393216
+      # 输出上限：HTML 单页实测约 11.5K token，多文件留余量（思考模式默认即 64K）
+      max-tokens: 65536
       timeout: 300s
       # 禁止 br 压缩：避免响应体被截断
       custom-headers:
@@ -24,12 +25,14 @@ langchain4j:
       base-url: https://api.deepseek.com
       api-key: your-deepseek-api-key
       model-name: deepseek-v4-pro
-      max-tokens: 393216
+      # 输出上限：Vue 工程文件多、high 强度思考链长（实测 14 文件约 6K 代码 + 9K 思考）
+      max-tokens: 131072
       reasoning-effort: high
       send-thinking: true
       log-requests: true
       log-responses: true
-      timeout: 300s
+      # 实测 14 文件工程生成用 153 秒，更大工程留足余量
+      timeout: 600s
       custom-headers:
         Accept-Encoding: identity
     # 路由模型：简单分类任务
@@ -42,6 +45,26 @@ langchain4j:
       timeout: 300s
       custom-headers:
         Accept-Encoding: identity
+      # 关闭思考模式以降低延迟和成本。换模型时删除或按厂商参数调整
+      custom-parameters:
+        thinking:
+          type: disabled
+    # 上下文摘要模型：记忆压缩用，长输入、结构化输出
+    summary-chat-model:
+      base-url: https://api.deepseek.com
+      api-key: your-deepseek-api-key
+      model-name: deepseek-flash
+      log-requests: true
+      log-responses: true
+      timeout: 300s
+      # 五段式摘要可能上千 token，给足上限避免被截断
+      max-tokens: 8192
+      custom-headers:
+        Accept-Encoding: identity
+      # 摘要不需要思考模式，降低延迟和成本
+      custom-parameters:
+        thinking:
+          type: disabled
 
 # 腾讯云 COS
 cos:

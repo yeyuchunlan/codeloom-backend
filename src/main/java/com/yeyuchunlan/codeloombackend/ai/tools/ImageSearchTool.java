@@ -1,5 +1,6 @@
 package com.yeyuchunlan.codeloombackend.ai.tools;
 
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
@@ -13,7 +14,9 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 图片搜索工具
@@ -32,6 +35,11 @@ public class ImageSearchTool extends BaseTool {
      * 连续失败达到该次数后强制停止图片获取
      */
     private static final int MAX_CONSECUTIVE_FAILURES = 3;
+
+    /**
+     * 返回给模型的 title 最多保留几个去重关键词
+     */
+    private static final int MAX_TITLE_KEYWORDS = 5;
 
     /**
      * 停止指令：外部图片服务不可用的降级出口
@@ -75,7 +83,7 @@ public class ImageSearchTool extends BaseTool {
         for (ImageResult photo : photos) {
             try {
                 results.add(JSONUtil.createObj()
-                        .set("title", photo.getTitle())
+                        .set("title", briefTitle(photo.getTitle()))
                         .set("url", imageAssetManager.fetchAndUpload(photo.getUrl(), appId, "photos")));
             } catch (Exception e) {
                 log.error("图片转存失败: {}", photo.getUrl(), e);
@@ -86,6 +94,27 @@ public class ImageSearchTool extends BaseTool {
         }
         toolSessionGuard.recordSuccess(memoryId, getToolName());
         return results.toString();
+    }
+
+    /**
+     * Pixabay 原始 title 是含大量重复的长标签串（实测占结果字符 59%），
+     * 去重后只保留前几个关键词，足够模型判断画面相关性。
+     */
+    private String briefTitle(String title) {
+        if (StrUtil.isBlank(title)) {
+            return "";
+        }
+        Set<String> keywords = new LinkedHashSet<>();
+        for (String part : title.split(",")) {
+            String keyword = part.trim();
+            if (!keyword.isEmpty()) {
+                keywords.add(keyword);
+            }
+            if (keywords.size() >= MAX_TITLE_KEYWORDS) {
+                break;
+            }
+        }
+        return String.join(", ", keywords);
     }
 
     /**

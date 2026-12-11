@@ -20,6 +20,9 @@ codeloom:
   memory:
     # 实测长会话峰值约 47k，60k 余量太紧；96k 仍远低于 DeepSeek 1M 上下文
     max-tokens: 96000
+  ai:
+    # 4G 机器 + 512m 堆，Vue 大工程单轮很重；按堆与 GC 观测再调
+    max-concurrent: 8
 
 # 关闭 SQL 日志：即使有人调高 mapper 日志级别也不会产生格式化开销
 mybatis-flex:
@@ -50,7 +53,8 @@ langchain4j:
       send-thinking: true
       log-requests: false
       log-responses: false
-      max-tokens: 393216
+      # 与本地一致：HTML 单页实测约 11.5K token，多文件留余量
+      max-tokens: 65536
       timeout: 300s
       custom-headers:
         Accept-Encoding: identity
@@ -62,8 +66,9 @@ langchain4j:
       send-thinking: true
       log-requests: false
       log-responses: false
-      max-tokens: 393216
-      timeout: 300s
+      # 与本地一致：Vue 工程文件多、思考链长；实测 18 文件约 252 秒
+      max-tokens: 131072
+      timeout: 600s
       custom-headers:
         Accept-Encoding: identity
     routing-chat-model:
@@ -75,6 +80,25 @@ langchain4j:
       timeout: 300s
       custom-headers:
         Accept-Encoding: identity
+      # 路由是简单分类任务，关闭思考模式以降低延迟和成本；换模型时按厂商参数调整
+      custom-parameters:
+        thinking:
+          type: disabled
+    summary-chat-model:
+      base-url: https://api.deepseek.com
+      api-key: ${DEEPSEEK_API_KEY}
+      model-name: deepseek-flash
+      log-requests: false
+      log-responses: false
+      timeout: 300s
+      # 五段式摘要可能上千 token，给足上限避免被截断
+      max-tokens: 8192
+      custom-headers:
+        Accept-Encoding: identity
+      # 摘要不需要思考模式，降低延迟和成本
+      custom-parameters:
+        thinking:
+          type: disabled
 
 cos:
   client:

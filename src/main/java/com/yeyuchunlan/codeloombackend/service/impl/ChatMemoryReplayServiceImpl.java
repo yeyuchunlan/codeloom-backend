@@ -3,6 +3,8 @@ package com.yeyuchunlan.codeloombackend.service.impl;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRoundMessage;
+import com.yeyuchunlan.codeloombackend.config.MemoryProperties;
+import com.yeyuchunlan.codeloombackend.core.memory.ContextCompactionService;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatEventTypeEnum;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
@@ -13,11 +15,13 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.ChatMemory;
+import dev.langchain4j.model.TokenCountEstimator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,31 +33,88 @@ import java.util.Map;
 @Slf4j
 public class ChatMemoryReplayServiceImpl implements ChatMemoryReplayService {
 
+    /**
+     * 回放分页大小
+     */
+    private static final int PAGE_SIZE = 100;
+
     @Resource
     private ChatEventLogService chatEventLogService;
+
+    @Resource
+    private MemoryProperties memoryProperties;
+
+    @Resource
+    private TokenCountEstimator tokenCountEstimator;
 
     @Override
     public int rebuild(long appId, ChatMemory chatMemory, int maxEvents) {
         try {
-            List<ChatEventLog> events = chatEventLogService.listRecentForReplay(appId, maxEvents);
-            if (events.isEmpty()) {
-                return 0;
+            ChatEventLog summary = chatEventLogService.getLatestSummary(appId);
+            List<ChatMessage> messages = new ArrayList<>();
+            Long afterId = null;
+            int budget = memoryProperties.getMaxTokens();
+            if (summary != null && StrUtil.isNotBlank(summary.getContent())) {
+                // 有摘要：摘要占用的预算先扣掉，其余留给边界后的增量
+                String summaryText = ContextCompactionService.SUMMARY_MARKER + "\n\n" + summary.getContent();
+                messages.add(UserMessage.from(summaryText));
+                budget -= tokenCountEstimator.estimateTokenCountInText(summaryText);
+                afterId = summary.getSummaryUpToId() == null
+                        ? summary.getId() : summary.getSummaryUpToId();
             }
-            int start = findFirstUserMessage(events);
-            if (start < 0) {
-                return 0;
+            List<ChatEventLog> events = loadWithinBudget(appId, afterId, maxEvents, budget);
+            int start = events.isEmpty() ? -1 : findFirstUserMessage(events);
+            if (start >= 0) {
+                messages.addAll(toMessages(events.subList(start, events.size())));
             }
-            List<ChatMessage> messages = toMessages(events.subList(start, events.size()));
             if (messages.isEmpty()) {
                 return 0;
             }
             chatMemory.set(messages);
-            log.info("记忆回放完成, appId={}, events={}, messages={}", appId, events.size() - start, messages.size());
+            log.info("记忆回放完成, appId={}, 含摘要={}, events={}, messages={}",
+                    appId, summary != null, start < 0 ? 0 : events.size() - start, messages.size());
             return messages.size();
         } catch (Exception e) {
             log.error("记忆回放失败, appId={}", appId, e);
             return 0;
         }
+    }
+
+    /**
+     * 从最新事件往回分页累加，直到达到 token 预算或条数硬上限，再反转为正序。
+     * 与滑窗同口径，避免按条数截断导致轻会话提前丢历史。
+     */
+    private List<ChatEventLog> loadWithinBudget(long appId, Long afterId, int maxEvents, int budget) {
+        List<ChatEventLog> newestFirst = new ArrayList<>();
+        Long beforeId = null;
+        int tokens = 0;
+        while (newestFirst.size() < maxEvents) {
+            int pageSize = Math.min(PAGE_SIZE, maxEvents - newestFirst.size());
+            List<ChatEventLog> page = chatEventLogService.listForReplayDesc(appId, afterId, beforeId, pageSize);
+            if (page.isEmpty()) {
+                break;
+            }
+            for (ChatEventLog event : page) {
+                newestFirst.add(event);
+                tokens += estimateTokens(event);
+                if (tokens >= budget) {
+                    break;
+                }
+            }
+            beforeId = page.get(page.size() - 1).getId();
+            if (tokens >= budget || page.size() < pageSize) {
+                break;
+            }
+        }
+        Collections.reverse(newestFirst);
+        return newestFirst;
+    }
+
+    private int estimateTokens(ChatEventLog event) {
+        return tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getContent()))
+                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getReasoningContent()))
+                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getToolCalls()))
+                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getToolResult()));
     }
 
     private int findFirstUserMessage(List<ChatEventLog> events) {

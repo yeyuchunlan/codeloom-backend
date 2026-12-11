@@ -72,16 +72,22 @@ create table if not exists chat_event_log
     round            int          not null default 0 comment '工具轮序号（0=非工具事件）',
     codeGenType      varchar(32)  not null comment '代码生成类型',
     role             varchar(16)  not null comment 'user/assistant/tool',
-    eventType        varchar(32)  not null comment 'USER_MESSAGE/ASSISTANT_TOOL_ROUND/TOOL_RESULT/ASSISTANT_FINAL/ERROR',
-    content          longtext     null comment '用户原文/轮内原文/最终模型原文/错误信息',
+    eventType        varchar(32)  not null comment 'USER_MESSAGE/ASSISTANT_TOOL_ROUND/TOOL_RESULT/ASSISTANT_FINAL/ERROR/CONTEXT_SUMMARY',
+    content          longtext     null comment '用户原文/轮内原文/最终模型原文/错误信息/上下文摘要',
     reasoningContent longtext     null comment '深度思考：TOOL_ROUND=该轮分段；FINAL=最终段',
     toolCalls        longtext     null comment 'TOOL_ROUND：整轮工具调用 JSON 数组 [{id,name,arguments}]',
     toolCallId       varchar(64)  null comment 'TOOL_RESULT：工具调用 id',
     toolName         varchar(64)  null comment 'TOOL_RESULT：工具名称',
     toolResult       longtext     null comment 'TOOL_RESULT：结果（写库前截断 32KB）',
+    summaryUpToId    bigint       null comment 'CONTEXT_SUMMARY：摘要覆盖到的最大事件 id（回放边界）',
     userId           bigint       not null comment '用户 id',
     createTime       datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime       datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete         tinyint  default 0 not null comment '是否删除',
     index idx_appId_id (appId, id)
 ) comment '聊天事件日志' collate = utf8mb4_unicode_ci;
+
+-- 上下文摘要压缩（P2）：事件日志表增加摘要回放边界列
+-- 执行前请确认目标库为 code_loom；本语句只新增可空列，不影响既有数据
+alter table chat_event_log
+    add column summaryUpToId bigint null comment 'CONTEXT_SUMMARY：摘要覆盖到的最大事件 id（回放边界）';

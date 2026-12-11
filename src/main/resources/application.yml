@@ -54,20 +54,49 @@ codeloom:
   memory:
     # token：按 token 预算滑窗（默认）；message：按条数
     window-mode: token
-    # token 模式预算（含 system；不含工具 schema/输出预算/请求开销，需按模型真实上下文校准）
-    max-tokens: 60000
+    # token 模式预算（含 system 与 thinking；不含工具 schema/输出预算/请求开销）
+    # 实测校准（2026-12-10，DeepSeek V4.1-Flash / V4-Pro，上下文 1M、最大输出 384K）：
+    # 估算器已计入 thinking（count-thinking-tokens），故本预算按真实 token 计。
+    # 300000 约占窗口 30%，加 384K 输出上限 = 684K < 1M，另留工具 schema 与估算误差余量。
+    # 缓存命中价仅为未命中的 1/30~1/50，稳定的长前缀比频繁滑窗更省钱，故预算不宜过小。
+    max-tokens: 300000
     # 仅本地分词器名（jtokkit 内嵌词表），用于估算 token，不调用该模型、不联网不花钱；
     # DeepSeek 无公开分词器，用 gpt-4o 的 o200k 词表近似；不能填 deepseek 模型名（会抛 unknown model）
     token-estimator-model: gpt-4o
+    # 把 AiMessage.thinking() 计入估算。带 tools 的请求会回传并拼接 reasoning_content，必须开启；
+    # 换用不回传思考的模型时，与模型侧 send-thinking 一起关闭
+    count-thinking-tokens: true
     # message 模式窗口条数
     max-messages-vue: 160
     max-messages-default: 20
-    # Redis 为空时回放的事件条数上限
-    replay-max-events: 300
+    # Redis 为空时回放的硬上限（与 keep-events 对齐，实际由 token 预算决定，见回放实现）
+    replay-max-events: 3000
     # 每应用保留的事件条数（物理删除更早的）
     keep-events: 3000
-    # 工具结果写库前的截断长度
-    tool-result-max-chars: 32768
+    # 工具结果写库前的截断长度（只影响 DB 与回放副本，不影响模型当轮看到的内容）
+    # 实测 234 条工具结果平均 1240 字符，仅 2 条超过原 32768；调到 131072 后实际几乎不再截断。
+    # 上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 60000 字符切片上限）
+    tool-result-max-chars: 131072
+    # ---- P1 工具结果微压缩（不调模型）----
+    # 旧 readFile/readDir 结果替换为占位符，保留最近 N 条原文；结果可从磁盘重读，无信息损失
+    micro-compact-enabled: true
+    keep-recent-tool-results: 8
+    micro-compact-min-chars: 300
+    micro-compact-tools: readFile,readDir,searchPhotos
+    # ---- P2 摘要压缩（调轻量路由模型）----
+    # 估算 token 超过 max-tokens × compact-trigger-ratio 时触发；换模型只改 max-tokens，阈值自动跟随
+    # 0.8：窗口 1M 且缓存命中极便宜，压缩会重写前缀导致缓存未命中，故宜晚不宜频
+    compact-enabled: true
+    compact-trigger-ratio: 0.8
+    # 摘要后保留最近 K 个完整轮次原文（实测单轮 Vue 生成约 7.6K 估算 token，3 轮约 20K）
+    keep-recent-turns: 3
+    # 送入摘要模型的最大字符数（保留头尾，丢弃中间）
+    # 触发线 240K token 时前缀可达 500K 字符，上限过小会让摘要只看到一小部分历史；
+    # 摘要走 flash，350K 字符约 110K token，未命中价约 0.22 元/次，压缩本身很少发生
+    max-summary-input-chars: 350000
+  ai:
+    # 全局 AI 生成并发上限（跨应用、跨用户）：超限直接拒绝，避免打穿上游配额与单机资源
+    max-concurrent: 8
   upload:
     # 头像文件大小上限（应用层校验，与 multipart 限制一致）
     avatar-max-size: 2MB

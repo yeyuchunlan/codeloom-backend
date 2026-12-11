@@ -7,6 +7,7 @@ import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.enums.ChatEventTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventAppSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnSummaryVO;
@@ -31,13 +32,41 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
     }
 
     @Override
-    public List<ChatEventLog> listRecentForReplay(Long appId, int limit) {
+    public List<ChatEventLog> listForReplayDesc(Long appId, Long afterId, Long beforeId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 5000));
-        List<ChatEventLog> list = this.list(QueryWrapper.create()
+        QueryWrapper query = QueryWrapper.create().eq(ChatEventLog::getAppId, appId);
+        if (afterId != null) {
+            query.gt(ChatEventLog::getId, afterId);
+        }
+        if (beforeId != null) {
+            query.lt(ChatEventLog::getId, beforeId);
+        }
+        return this.list(query.orderBy(ChatEventLog::getId, false).limit(0, safeLimit));
+    }
+
+    @Override
+    public ChatEventLog getLatestSummary(Long appId) {
+        if (appId == null || appId <= 0) {
+            return null;
+        }
+        return this.getOne(QueryWrapper.create()
+                .eq(ChatEventLog::getAppId, appId)
+                .eq(ChatEventLog::getEventType, ChatEventTypeEnum.CONTEXT_SUMMARY.getValue())
+                .orderBy(ChatEventLog::getId, false)
+                .limit(1));
+    }
+
+    @Override
+    public Long getLatestEventId(Long appId) {
+        if (appId == null || appId <= 0) {
+            return null;
+        }
+        ChatEventLog latest = this.getOne(QueryWrapper.create()
+                .select("id")
                 .eq(ChatEventLog::getAppId, appId)
                 .orderBy(ChatEventLog::getId, false)
-                .limit(0, safeLimit));
-        return list.reversed();
+                .limit(1));
+        return latest == null ? null : latest.getId();
     }
 
     @Override
@@ -63,10 +92,17 @@ public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, Cha
         if (threshold == null) {
             return false;
         }
+        long deleteBelowId = threshold.getId();
+        // 最新摘要及其后事件必须保留，否则回放会丢失压缩成果
+        ChatEventLog latestSummary = getLatestSummary(appId);
+        if (latestSummary != null && latestSummary.getId() < deleteBelowId) {
+            deleteBelowId = latestSummary.getId();
+        }
         // keep-events 是保留策略，必须物理删，不能走逻辑删
+        long finalDeleteBelowId = deleteBelowId;
         return LogicDeleteManager.execWithoutLogicDelete(() -> this.remove(QueryWrapper.create()
                 .eq(ChatEventLog::getAppId, appId)
-                .lt(ChatEventLog::getId, threshold.getId())));
+                .lt(ChatEventLog::getId, finalDeleteBelowId)));
     }
 
     @Override

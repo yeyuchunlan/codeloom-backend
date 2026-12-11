@@ -42,6 +42,12 @@ public class RoutingAiModelConfig {
     private Map<String, String> customHeaders = new HashMap<>();
 
     /**
+     * 自定义请求体参数。由配置注入，避免把某个模型厂商的私有参数硬编码在代码里。
+     * 例：DeepSeek 关闭思考模式 → thinking.type=disabled
+     */
+    private Map<String, Object> customParameters = new HashMap<>();
+
+    /**
      * 创建用于路由判断的ChatModel
      */
     @Bean
@@ -53,8 +59,8 @@ public class RoutingAiModelConfig {
                 .baseUrl(baseUrl)
                 .maxTokens(maxTokens)
                 .temperature(temperature)
-                // 路由是简单分类任务，关闭思考模式以降低延迟和成本（thinking 经 customParameters 注入请求体）
-                .customParameters(Map.of("thinking", Map.of("type", "disabled")))
+                // 路由是简单分类任务，关闭思考模式以降低延迟和成本；具体参数由配置注入，换模型不用改代码
+                .customParameters(customParameters)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
                 .timeout(timeout)

@@ -65,6 +65,12 @@ public class ChatEventLog implements Serializable {
     @Column("toolResult")
     private String toolResult;
 
+    /**
+     * CONTEXT_SUMMARY：摘要覆盖到的最大事件 id（回放边界）
+     */
+    @Column("summaryUpToId")
+    private Long summaryUpToId;
+
     @Column("userId")
     private Long userId;
 
