@@ -32,7 +32,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public BaseResponse<?> businessExceptionHandler(BusinessException e) {
-        log.error("BusinessException", e);
+        // 业务异常是预期分支（限流、无权限、正在生成等），不打堆栈，避免刷日志
+        log.warn("BusinessException: code={}, message={}", e.getCode(), e.getMessage());
         // 尝试处理 SSE 请求
         if (handleSseError(e.getCode(), e.getMessage())) {
             return null;

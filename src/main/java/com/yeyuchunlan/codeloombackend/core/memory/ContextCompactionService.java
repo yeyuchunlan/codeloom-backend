@@ -19,7 +19,7 @@ import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.model.TokenCountEstimator;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +31,7 @@ import java.util.List;
  * 事件表始终是完整事实源，本类只改 Redis 工作上下文并追加一条摘要事件。
  */
 @Slf4j
-@Component
+@Service
 public class ContextCompactionService {
 
     /**

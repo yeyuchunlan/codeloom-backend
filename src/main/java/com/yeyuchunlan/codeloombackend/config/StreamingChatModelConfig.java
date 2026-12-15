@@ -1,5 +1,6 @@
 package com.yeyuchunlan.codeloombackend.config;
 
+import dev.langchain4j.http.client.spring.restclient.SpringRestClient;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
 import lombok.Data;
@@ -35,7 +36,7 @@ public class StreamingChatModelConfig {
     /**
      * 是否把历史思考随请求回传给模型（DeepSeek 工具调用多轮需要）
      */
-    private Boolean sendThinking = false;
+    private boolean sendThinking = false;
 
     /**
      * 思考内容字段名
@@ -65,11 +66,14 @@ public class StreamingChatModelConfig {
                 // 收集思考内容用于前端展示与落库（默认 false）
                 .returnThinking(true)
                 // 历史思考随请求回传（DeepSeek 工具调用多轮要求）
-                .sendThinking(Boolean.TRUE.equals(sendThinking), thinkingFieldName)
+                .sendThinking(sendThinking, thinkingFieldName)
                 .reasoningEffort(reasoningEffort)
                 .logRequests(logRequests)
                 .logResponses(logResponses)
                 .timeout(timeout)
+                // 共享虚拟线程执行器：默认执行器每请求遗留一根常驻平台线程
+                .httpClientBuilder(SpringRestClient.builder()
+                        .streamingRequestExecutor(LlmStreamExecutor.INSTANCE))
                 .customHeaders(customHeaders)
                 .build();
     }

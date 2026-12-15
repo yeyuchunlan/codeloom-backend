@@ -19,7 +19,6 @@ import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -34,7 +33,6 @@ import java.util.stream.Collectors;
  * @author yeyuchunlan
  */
 @Service
-@Slf4j
 public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatHistory>  implements ChatHistoryService{
 
     @Resource

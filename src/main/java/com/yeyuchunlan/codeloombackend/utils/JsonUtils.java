@@ -8,7 +8,9 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * JSON 序列化工具：复用 Spring MVC 的 ObjectMapper，保证 REST 与 SSE 字段类型一致。
+ * JSON 序列化工具：复用 Spring MVC 的 ObjectMapper，用于对外 HTTP/SSE 输出，保证字段类型一致。
+ * <p>
+ * 边界：内部流协议（AI 分片消息、工具参数、事件落库 JSON）统一用 Hutool，不走本类。
  */
 @Component
 public class JsonUtils {

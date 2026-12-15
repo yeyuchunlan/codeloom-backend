@@ -20,6 +20,7 @@ import dev.langchain4j.model.chat.response.StreamingHandle;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -27,16 +28,14 @@ import reactor.core.publisher.Flux;
  * AI 代码生成外观类，统一组合生成、工具调用和保存功能
  */
 @Service
+@Slf4j
 public class AiCodeGeneratorFacade {
-
-
 
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
 
     @Resource
     private AppGenerationRegistry appGenerationRegistry;
-
 
     /**
      * 统一入口：根据类型生成并保存代码（流式，使用 appId）
@@ -119,7 +118,7 @@ public class AiCodeGeneratorFacade {
                         sink.complete();
                     })
                     .onError((Throwable error) -> {
-                        error.printStackTrace();
+                        log.error("AI 生成流异常, turnId={}", turnId, error);
                         sink.error(error);
                     })
                     .start();

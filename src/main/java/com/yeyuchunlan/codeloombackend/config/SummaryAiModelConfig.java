@@ -30,9 +30,9 @@ public class SummaryAiModelConfig {
 
     private Double temperature;
 
-    private Boolean logRequests = false;
+    private boolean logRequests = false;
 
-    private Boolean logResponses = false;
+    private boolean logResponses = false;
 
     private Duration timeout;
 

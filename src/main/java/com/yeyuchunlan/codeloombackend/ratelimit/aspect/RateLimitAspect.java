@@ -7,7 +7,6 @@ import com.yeyuchunlan.codeloombackend.ratelimit.annotation.RateLimit;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -26,7 +25,6 @@ import java.time.Duration;
 
 @Aspect
 @Component
-@Slf4j
 public class RateLimitAspect {
     @Resource
     private RedissonClient redissonClient;

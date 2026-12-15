@@ -66,7 +66,6 @@ import java.util.stream.Collectors;
 @Service
 public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppService{
 
-
     @Resource
     private UserService userService;
     @Resource
@@ -110,7 +109,6 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private void initAiTurnSemaphore() {
         aiTurnSemaphore = new Semaphore(Math.max(1, maxConcurrentAiTurns));
     }
-
 
     @Override
     public Long createApp(AppAddRequest appAddRequest, User loginUser) {

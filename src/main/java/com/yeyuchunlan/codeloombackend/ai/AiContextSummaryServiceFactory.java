@@ -3,14 +3,12 @@ package com.yeyuchunlan.codeloombackend.ai;
 import com.yeyuchunlan.codeloombackend.utils.SpringContextUtil;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
 
 /**
  * AI 上下文摘要服务工厂
  */
-@Slf4j
-@Configuration
+@Component
 public class AiContextSummaryServiceFactory {
 
     /**

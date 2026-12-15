@@ -20,14 +20,12 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
 
 /**
  * AI代码生成服务工厂（无缓存：每次请求按 appId + codeGenType 动态创建）
  */
-@Configuration
-@Slf4j
+@Component
 public class AiCodeGeneratorServiceFactory {
 
     @Resource
