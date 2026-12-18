@@ -1,8 +1,6 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
@@ -10,13 +8,10 @@ import com.yeyuchunlan.codeloombackend.annotation.AuthCheck;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.DeleteRequest;
 import com.yeyuchunlan.codeloombackend.common.ResultUtils;
-import com.yeyuchunlan.codeloombackend.config.CosClientConfig;
-import com.yeyuchunlan.codeloombackend.config.UploadProperties;
 import com.yeyuchunlan.codeloombackend.constant.UserConstant;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
-import com.yeyuchunlan.codeloombackend.manager.ImageAssetManager;
 import com.yeyuchunlan.codeloombackend.model.dto.user.UserAddRequest;
 import com.yeyuchunlan.codeloombackend.model.dto.user.UserLoginRequest;
 import com.yeyuchunlan.codeloombackend.model.dto.user.UserPasswordUpdateRequest;
@@ -38,11 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 用户 控制层。
@@ -53,25 +44,8 @@ import java.util.Set;
 @RequestMapping("/user")
 public class UserController {
 
-    /**
-     * 头像允许的后缀与内容类型（小写）
-     */
-    private static final Set<String> AVATAR_SUFFIXES = Set.of("jpg", "jpeg", "png", "webp", "gif");
-
-    private static final Set<String> AVATAR_CONTENT_TYPES = Set.of(
-            "image/jpeg", "image/png", "image/webp", "image/gif");
-
     @Resource
     private UserService userService;
-
-    @Resource
-    private ImageAssetManager imageAssetManager;
-
-    @Resource
-    private CosClientConfig cosClientConfig;
-
-    @Resource
-    private UploadProperties uploadProperties;
 
     /**
      * 用户注册
@@ -269,31 +243,7 @@ public class UserController {
                                             HttpServletRequest request) {
         ThrowUtils.throwIf(userSelfUpdateRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
-        User updateUser = new User();
-        updateUser.setId(loginUser.getId());
-        if (userSelfUpdateRequest.getUserName() != null) {
-            String userName = userSelfUpdateRequest.getUserName().trim();
-            ThrowUtils.throwIf(StrUtil.isBlank(userName), ErrorCode.PARAMS_ERROR, "昵称不能为空");
-            ThrowUtils.throwIf(userName.length() > 20, ErrorCode.PARAMS_ERROR, "昵称最长 20 个字符");
-            updateUser.setUserName(userName);
-        }
-        if (userSelfUpdateRequest.getUserProfile() != null) {
-            String userProfile = userSelfUpdateRequest.getUserProfile().trim();
-            ThrowUtils.throwIf(userProfile.length() > 200, ErrorCode.PARAMS_ERROR, "简介最长 200 个字符");
-            updateUser.setUserProfile(userProfile);
-        }
-        if (userSelfUpdateRequest.getUserAvatar() != null) {
-            String userAvatar = userSelfUpdateRequest.getUserAvatar().trim();
-            // 只允许本站头像桶下当前用户自己的地址，避免外链注入
-            String avatarPrefix = cosClientConfig.getHost() + "/users/" + loginUser.getId() + "/avatars/";
-            ThrowUtils.throwIf(!userAvatar.startsWith(avatarPrefix),
-                    ErrorCode.PARAMS_ERROR, "头像地址不合法");
-            updateUser.setUserAvatar(userAvatar);
-        }
-        updateUser.setUpdateTime(LocalDateTime.now());
-        boolean result = userService.updateById(updateUser);
-        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "更新失败");
-        return ResultUtils.success(true);
+        return ResultUtils.success(userService.updateSelf(userSelfUpdateRequest, loginUser));
     }
 
     /**
@@ -330,26 +280,7 @@ public class UserController {
     public BaseResponse<String> uploadAvatar(@RequestParam("file") MultipartFile file,
                                              HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        ThrowUtils.throwIf(file == null || file.isEmpty(), ErrorCode.PARAMS_ERROR, "头像文件不能为空");
-        ThrowUtils.throwIf(file.getSize() > uploadProperties.getAvatarMaxSize().toBytes(),
-                ErrorCode.PARAMS_ERROR, "头像大小超过上传上限");
-        String suffix = StrUtil.blankToDefault(FileUtil.getSuffix(file.getOriginalFilename()), "").toLowerCase();
-        ThrowUtils.throwIf(!AVATAR_SUFFIXES.contains(suffix),
-                ErrorCode.PARAMS_ERROR, "仅支持 jpg/jpeg/png/webp/gif");
-        String contentType = file.getContentType();
-        ThrowUtils.throwIf(contentType == null || !AVATAR_CONTENT_TYPES.contains(contentType.toLowerCase()),
-                ErrorCode.PARAMS_ERROR, "头像格式不支持");
-        File tempFile = FileUtil.file(FileUtil.getTmpDirPath(),
-                "avatar_" + loginUser.getId() + "_" + IdUtil.fastSimpleUUID() + "." + suffix);
-        try {
-            file.transferTo(tempFile);
-            return ResultUtils.success(imageAssetManager.upload(tempFile,
-                    "users/" + loginUser.getId() + "/avatars", suffix));
-        } catch (IOException | IllegalStateException e) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "头像上传失败");
-        } finally {
-            FileUtil.del(tempFile);
-        }
+        return ResultUtils.success(userService.uploadAvatar(file, loginUser));
     }
 
 }

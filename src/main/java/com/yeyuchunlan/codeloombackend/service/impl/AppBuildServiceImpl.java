@@ -1,8 +1,8 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
-import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
-import com.yeyuchunlan.codeloombackend.core.builder.VueBuildResult;
-import com.yeyuchunlan.codeloombackend.core.builder.VueProjectBuilder;
+import com.yeyuchunlan.codeloombackend.generation.project.AppProjectContext;
+import com.yeyuchunlan.codeloombackend.generation.builder.VueBuildResult;
+import com.yeyuchunlan.codeloombackend.generation.builder.VueProjectBuilder;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStageEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;

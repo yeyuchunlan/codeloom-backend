@@ -1,6 +1,6 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
-import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
+import com.yeyuchunlan.codeloombackend.generation.project.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.ResultUtils;
 import com.yeyuchunlan.codeloombackend.constant.UserConstant;
@@ -11,16 +11,21 @@ import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.service.AppService;
+import com.yeyuchunlan.codeloombackend.service.ProjectDownloadService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import com.yeyuchunlan.codeloombackend.utils.ProjectFileScanner;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.Data;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,10 +33,10 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * 应用文件浏览（只读，供前端代码面板使用）。
+ * 应用文件浏览与下载（只读，供前端代码面板使用）。
  */
 @RestController
-@RequestMapping("/app/files")
+@RequestMapping("/app")
 public class AppFileController {
 
     /**
@@ -45,10 +50,13 @@ public class AppFileController {
     @Resource
     private UserService userService;
 
+    @Resource
+    private ProjectDownloadService projectDownloadService;
+
     /**
      * 目录树；应用存在但代码目录还不存在时返回空数组（新应用首次打开不报错）。
      */
-    @GetMapping("/tree")
+    @GetMapping("/files/tree")
     public BaseResponse<List<ProjectFileScanner.FileNode>> getFileTree(@RequestParam Long appId,
                                                                        HttpServletRequest request) {
         App app = getOwnedApp(appId, request);
@@ -62,7 +70,7 @@ public class AppFileController {
     /**
      * 文件内容（文本）。
      */
-    @GetMapping("/content")
+    @GetMapping("/files/content")
     public BaseResponse<FileContent> getFileContent(@RequestParam Long appId,
                                                     @RequestParam String path,
                                                     HttpServletRequest request) {
@@ -114,6 +122,41 @@ public class AppFileController {
 
     private String toRelative(Path root, Path file) {
         return root.relativize(file).toString().replace('\\', '/');
+    }
+
+    /**
+     * 下载应用代码
+     *
+     * @param appId    应用ID
+     * @param request  请求
+     * @param response 响应
+     */
+    @Hidden
+    @GetMapping("/download/{appId}")
+    public void downloadAppCode(@PathVariable Long appId,
+                                HttpServletRequest request,
+                                HttpServletResponse response) {
+        // 1. 基础校验
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
+        // 2. 查询应用信息
+        App app = appService.getById(appId);
+        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
+        // 3. 权限校验：只有应用创建者可以下载代码
+        User loginUser = userService.getLoginUser(request);
+        if (!app.getUserId().equals(loginUser.getId())) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限下载该应用代码");
+        }
+        // 4. 构建应用代码目录路径（生成目录，非部署目录）
+        CodeGenTypeEnum codeGenType = CodeGenTypeEnum.getEnumByValue(app.getCodeGenType());
+        ThrowUtils.throwIf(codeGenType == null, ErrorCode.SYSTEM_ERROR, "不支持的代码生成类型");
+        File sourceDir = AppProjectContext.of(appId, codeGenType).projectRoot().toFile();
+        // 5. 检查代码目录是否存在
+        ThrowUtils.throwIf(!sourceDir.exists() || !sourceDir.isDirectory(),
+                ErrorCode.NOT_FOUND_ERROR, "应用代码不存在，请先生成代码");
+        // 6. 生成下载文件名（不建议添加中文内容）
+        String downloadFileName = String.valueOf(appId);
+        // 7. 调用通用下载服务
+        projectDownloadService.downloadProjectAsZip(sourceDir.getPath(), downloadFileName, response);
     }
 
     @Data

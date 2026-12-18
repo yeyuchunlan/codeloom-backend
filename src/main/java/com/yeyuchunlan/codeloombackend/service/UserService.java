@@ -3,10 +3,12 @@ package com.yeyuchunlan.codeloombackend.service;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
 import com.yeyuchunlan.codeloombackend.model.dto.user.UserQueryRequest;
+import com.yeyuchunlan.codeloombackend.model.dto.user.UserSelfUpdateRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -101,4 +103,22 @@ public interface UserService extends IService<User> {
      * @return 查询条件
      */
     QueryWrapper getQueryWrapper(UserQueryRequest userQueryRequest);
+
+    /**
+     * 更新本人资料（昵称/简介/头像 URL）。
+     *
+     * @param request   资料更新请求
+     * @param loginUser 当前登录用户
+     * @return 是否更新成功
+     */
+    boolean updateSelf(UserSelfUpdateRequest request, User loginUser);
+
+    /**
+     * 上传本人头像到 COS。
+     *
+     * @param file      头像文件
+     * @param loginUser 当前登录用户
+     * @return 头像访问 URL
+     */
+    String uploadAvatar(MultipartFile file, User loginUser);
 }

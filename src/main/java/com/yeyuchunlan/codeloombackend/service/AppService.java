@@ -7,7 +7,6 @@ import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
-import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -51,25 +50,6 @@ public interface AppService extends IService<App> {
      * @return VO对象列表
      */
     List<AppVO> getAppVOList(List<App> appList);
-
-    /**
-     * 聊天生成代码
-     *
-     * @param appId     应用id
-     * @param message   消息
-     * @param loginUser 登录用户
-     * @return 代码
-     */
-    Flux<String> chatToGenCode(Long appId, String message, User loginUser);
-
-    /**
-     * 停止当前应用的生成（仅本人）。
-     *
-     * @param appId     应用id
-     * @param loginUser 登录用户
-     * @return 是否确实取消了运行中的生成
-     */
-    boolean cancelGeneration(Long appId, User loginUser);
 
     /**
      * 部署应用
