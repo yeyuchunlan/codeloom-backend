@@ -10,6 +10,7 @@ public enum StreamMessageTypeEnum {
 
     AI_RESPONSE("ai_response", "AI响应"),
     THINKING("thinking", "AI思维链"),
+    FILE_STREAM("file_stream", "文件写入流"),
     TOOL_REQUEST("tool_request", "工具请求"),
     TOOL_EXECUTED("tool_executed", "工具执行结果"),
     TOOL_ROUND("tool_round", "工具调用轮"),

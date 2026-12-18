@@ -5,12 +5,14 @@ import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorService;
 import com.yeyuchunlan.codeloombackend.ai.AiCodeGeneratorServiceFactory;
 import com.yeyuchunlan.codeloombackend.ai.AppGenerationRegistry;
 import com.yeyuchunlan.codeloombackend.ai.model.message.AiResponseMessage;
+import com.yeyuchunlan.codeloombackend.ai.model.message.FileStreamMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.FinalTextMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ThinkingMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
+import com.yeyuchunlan.codeloombackend.core.handler.WriteFileArgsStreamDecoder;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
@@ -24,12 +26,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * AI 代码生成外观类，统一组合生成、工具调用和保存功能
  */
 @Service
 @Slf4j
 public class AiCodeGeneratorFacade {
+
+    private static final String WRITE_FILE_TOOL = "writeFile";
 
     @Resource
     private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
@@ -80,6 +87,8 @@ public class AiCodeGeneratorFacade {
                 sink.complete();
                 return;
             }
+            // 写文件参数增量解码器，按工具调用 ID 隔离；每轮工具响应结束或流终止时清理
+            Map<String, WriteFileArgsStreamDecoder> writeDecoders = new ConcurrentHashMap<>();
             tokenStream.onPartialResponseWithContext((partialResponse, context) -> {
                         if (!bindHandle(turnId, context.streamingHandle())) {
                             return;
@@ -94,8 +103,18 @@ public class AiCodeGeneratorFacade {
                         ThinkingMessage thinkingMessage = new ThinkingMessage(partialThinking.text());
                         sink.next(JSONUtil.toJsonStr(thinkingMessage));
                     })
-                    .onPartialToolCallWithContext((partialToolCall, context) ->
-                            bindHandle(turnId, context.streamingHandle()))
+                    .onPartialToolCallWithContext((partialToolCall, context) -> {
+                        if (!bindHandle(turnId, context.streamingHandle())) {
+                            return;
+                        }
+                        if (!WRITE_FILE_TOOL.equals(partialToolCall.name()) || partialToolCall.id() == null) {
+                            return;
+                        }
+                        String toolCallId = partialToolCall.id();
+                        writeDecoders.computeIfAbsent(toolCallId, id -> new WriteFileArgsStreamDecoder(chunk ->
+                                        sink.next(JSONUtil.toJsonStr(new FileStreamMessage(id, chunk.path(), chunk.data())))))
+                                .accept(partialToolCall.partialArguments());
+                    })
                     .beforeToolExecution((beforeToolExecution) -> {
                         ToolRequestMessage toolRequestMessage = new ToolRequestMessage(beforeToolExecution.request());
                         sink.next(JSONUtil.toJsonStr(toolRequestMessage));
@@ -105,12 +124,14 @@ public class AiCodeGeneratorFacade {
                         sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
                     })
                     .onIntermediateResponse((ChatResponse response) -> {
+                        writeDecoders.clear();
                         AiMessage aiMessage = response.aiMessage();
                         if (aiMessage != null && aiMessage.hasToolExecutionRequests()) {
                             sink.next(JSONUtil.toJsonStr(new ToolRoundMessage(aiMessage)));
                         }
                     })
                     .onCompleteResponse((ChatResponse response) -> {
+                        writeDecoders.clear();
                         AiMessage aiMessage = response.aiMessage();
                         if (aiMessage != null) {
                             sink.next(JSONUtil.toJsonStr(new FinalTextMessage(aiMessage.text(), aiMessage.thinking())));
@@ -118,6 +139,7 @@ public class AiCodeGeneratorFacade {
                         sink.complete();
                     })
                     .onError((Throwable error) -> {
+                        writeDecoders.clear();
                         log.error("AI 生成流异常, turnId={}", turnId, error);
                         sink.error(error);
                     })

@@ -164,6 +164,10 @@ public class JsonMessageStreamHandler {
                 accumulator.appendThinking(data);
                 return chunk;
             }
+            case FILE_STREAM -> {
+                // 写文件参数增量：只透传给前端实时展示，不进累加器、不落库
+                return chunk;
+            }
             case TOOL_ROUND -> {
                 // 内部消息：整轮工具调用，只进累加器，不转发前端
                 ToolRoundMessage roundMessage = JSONUtil.toBean(chunk, ToolRoundMessage.class);
