@@ -12,6 +12,7 @@ import com.yeyuchunlan.codeloombackend.ai.model.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.ai.model.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.ai.tools.AppProjectContext;
+import com.yeyuchunlan.codeloombackend.ai.tools.ToolSessionGuard;
 import com.yeyuchunlan.codeloombackend.core.handler.WriteFileArgsStreamDecoder;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
@@ -44,6 +45,9 @@ public class AiCodeGeneratorFacade {
     @Resource
     private AppGenerationRegistry appGenerationRegistry;
 
+    @Resource
+    private ToolSessionGuard toolSessionGuard;
+
     /**
      * 统一入口：根据类型生成并保存代码（流式，使用 appId）
      *
@@ -60,6 +64,8 @@ public class AiCodeGeneratorFacade {
         // 根据 appId 获取对应的 AI 服务实例
         AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId,codeGenTypeEnum);
         String memoryId = AppProjectContext.of(appId, codeGenTypeEnum).memoryId();
+        // 搜图/插画限额按轮重置：跟进修改轮不应被上一轮的备图计数拦截
+        toolSessionGuard.resetImageSearch(memoryId);
         return switch (codeGenTypeEnum) {
             case HTML -> processTokenStream(aiCodeGeneratorService.generateHtmlCodeStream(memoryId, userMessage), turnId);
             case MULTI_FILE ->

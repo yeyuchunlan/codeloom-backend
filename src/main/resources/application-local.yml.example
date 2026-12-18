@@ -65,6 +65,19 @@ langchain4j:
       custom-parameters:
         thinking:
           type: disabled
+    # 视觉理解模型：搜图视觉重排（看缩略图筛选候选并生成画面描述），复用百炼 key
+    vision-chat-model:
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api-key: your-dashscope-api-key
+      model-name: qwen3-vl-plus
+      # 重排输出是短 JSON，给足上限避免被截断
+      max-tokens: 1024
+      timeout: 20s
+      custom-headers:
+        Accept-Encoding: identity
+      # 重排是简单筛选任务，关闭思考模式降低延迟和成本
+      custom-parameters:
+        enable_thinking: false
 
 # 腾讯云 COS
 cos:
@@ -83,6 +96,13 @@ deepseek:
 # Pixabay 图片搜索（免费 key：https://pixabay.com/api/docs/）
 pixabay:
   api-key: your-pixabay-api-key
+
+# 腾讯云联网图像搜索（文搜图兜底，60 元/千次；与 COS 同账号时可复用同一对密钥）
+tencent:
+  image-search:
+    secret-id: your-tencent-secret-id
+    secret-key: your-tencent-secret-key
+    enabled: true
 
 # 阿里云百炼生图
 dashscope:

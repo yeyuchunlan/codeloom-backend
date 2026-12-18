@@ -9,13 +9,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 图片工具会话护栏
- * 统计同一应用会话内的工具调用次数与连续失败次数，防止外部图片服务故障时模型无限重试
+ * 统计同一应用单轮对话内的工具调用次数与连续失败次数，防止外部图片服务故障时模型无限重试；
+ * 搜图/插画计数每轮开始由 resetImageSearch 重置，10 分钟空闲过期仅作兜底
  */
 @Component
 public class ToolSessionGuard {
 
     /**
-     * 会话空闲 10 分钟后计数自动过期，同一应用后续对话重新开始计数
+     * 计数空闲 10 分钟自动过期（轮首重置之外的兜底清理）
      */
     private final Cache<String, AtomicInteger> callCounters = Caffeine.newBuilder()
             .maximumSize(10000)
@@ -52,6 +53,17 @@ public class ToolSessionGuard {
      */
     public void recordSuccess(String memoryId, String toolName) {
         failureCounters.invalidate(buildKey(memoryId, toolName));
+    }
+
+    /**
+     * 轮首重置搜图与插画计数，使同应用的跟进修改轮能正常重新备图；
+     * generateLogo 不在重置列表：其「每站一次」是防重复扣费的终身语义
+     */
+    public void resetImageSearch(String memoryId) {
+        for (String toolName : new String[]{"searchPhotos", "searchPhotos:tencent", "searchIllustrations"}) {
+            callCounters.invalidate(buildKey(memoryId, toolName));
+            failureCounters.invalidate(buildKey(memoryId, toolName));
+        }
     }
 
     private String buildKey(String memoryId, String toolName) {
