@@ -17,13 +17,13 @@ spring:
     active: local
   application:
     name: CodeLoom-backend
-    # mysql
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/code_loom
     username: root
     password: 123456
-  # redis
+
   data:
     redis:
       database: 0
@@ -55,10 +55,8 @@ codeloom:
     # token：按 token 预算滑窗（默认）；message：按条数
     window-mode: token
     # token 模式预算（含 system 与 thinking；不含工具 schema/输出预算/请求开销）
-    # 实测校准（2026-12-10，DeepSeek V4.1-Flash / V4-Pro，上下文 1M、最大输出 384K）：
-    # 估算器已计入 thinking（count-thinking-tokens），故本预算按真实 token 计。
-    # 300000 约占窗口 30%，加 384K 输出上限 = 684K < 1M，另留工具 schema 与估算误差余量。
-    # 缓存命中价仅为未命中的 1/30~1/50，稳定的长前缀比频繁滑窗更省钱，故预算不宜过小。
+    # 按模型 1M 上下文、384K 最大输出核算：300000 约占窗口 30%，算上输出上限仍有余量；
+    # 缓存命中价仅为未命中的 1/30~1/50，稳定的长前缀比频繁滑窗更省钱，故预算不宜过小
     max-tokens: 300000
     # 仅本地分词器名（jtokkit 内嵌词表），用于估算 token，不调用该模型、不联网不花钱；
     # DeepSeek 无公开分词器，用 gpt-4o 的 o200k 词表近似；不能填 deepseek 模型名（会抛 unknown model）
@@ -74,21 +72,20 @@ codeloom:
     # 每应用保留的事件条数（物理删除更早的）
     keep-events: 3000
     # 工具结果写库前的截断长度（只影响 DB 与回放副本，不影响模型当轮看到的内容）
-    # 工具重设计后各工具返回值上界约 16k（readFile），32768 留一倍余量；原 131072 永远碰不到
-    # 上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 16000 字符切片上限）
+    # 各工具返回值上界约 16k（readFile），32768 留一倍余量；上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 16000 字符切片上限）
     tool-result-max-chars: 32768
-    # ---- P1 工具结果微压缩（不调模型）----
+    # ---- 工具结果微压缩（不调模型）----
     # 旧 readFile/listFiles/searchFiles 等结果替换为占位符，保留最近 N 条原文；readDir/searchPhotos 为旧工具名，兼容历史记忆
     micro-compact-enabled: true
     keep-recent-tool-results: 8
     micro-compact-min-chars: 300
     micro-compact-tools: readFile,listFiles,searchFiles,searchImages,readUrl,readDir,searchPhotos
-    # ---- P2 摘要压缩（调轻量路由模型）----
+    # ---- 摘要压缩（调 summary-chat-model）----
     # 估算 token 超过 max-tokens × compact-trigger-ratio 时触发；换模型只改 max-tokens，阈值自动跟随
     # 0.8：窗口 1M 且缓存命中极便宜，压缩会重写前缀导致缓存未命中，故宜晚不宜频
     compact-enabled: true
     compact-trigger-ratio: 0.8
-    # 摘要后保留最近 K 个完整轮次原文（实测单轮 Vue 生成约 7.6K 估算 token，3 轮约 20K）
+    # 摘要后保留最近 K 个完整轮次原文（单轮 Vue 生成约 7.6K 估算 token，3 轮约 20K）
     keep-recent-turns: 3
     # 送入摘要模型的最大字符数（保留头尾，丢弃中间）
     # 触发线 240K token 时前缀可达 500K 字符，上限过小会让摘要只看到一小部分历史；

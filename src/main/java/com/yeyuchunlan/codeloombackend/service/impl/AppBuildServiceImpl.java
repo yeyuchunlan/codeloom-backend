@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 
 /**
- * Vue 项目构建服务实现
+ * Vue 项目构建服务实现。
  *
  * @author yeyuchunlan
  */

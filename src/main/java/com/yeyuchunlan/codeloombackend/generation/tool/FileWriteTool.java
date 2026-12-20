@@ -15,7 +15,7 @@ import java.nio.file.StandardOpenOption;
 
 /**
  * 文件写入工具
- * 支持 AI 通过工具调用的方式写入文件
+ * 支持 AI 通过工具调用的方式写入文件。
  */
 @Slf4j
 @Component
@@ -36,12 +36,10 @@ public class FileWriteTool  extends  BaseTool{
         }
         try {
             Path path = context.resolvePath(relativeFilePath);
-            // 创建父目录（如果不存在）
             Path parentDir = path.getParent();
             if (parentDir != null) {
                 Files.createDirectories(parentDir);
             }
-            // 写入文件内容
             Files.write(path, content.getBytes(),
                     StandardOpenOption.CREATE,
                     StandardOpenOption.TRUNCATE_EXISTING);

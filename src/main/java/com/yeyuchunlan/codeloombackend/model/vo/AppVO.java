@@ -6,6 +6,9 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
+/**
+ * 应用视图对象。
+ */
 @Data
 public class AppVO implements Serializable {
 
@@ -50,7 +53,7 @@ public class AppVO implements Serializable {
     private Integer priority;
 
     /**
-     * 创建用户id
+     * 创建用户 ID
      */
     private Long userId;
 

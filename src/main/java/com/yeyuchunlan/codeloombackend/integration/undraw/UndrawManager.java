@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 
 /**
  * unDraw 插画搜索管理器
- * unDraw 无官方 API，通过其 Next.js 数据接口获取插画（内容免费、无需署名）
+ * unDraw 无官方 API，通过其 Next.js 数据接口获取插画（内容免费、无需署名）。
  */
 @Component
 @Slf4j
@@ -100,7 +100,7 @@ public class UndrawManager {
      *
      * @param svgUrl       SVG 直链
      * @param primaryColor 目标颜色（#RRGGBB）
-     * @param appId        应用 id
+     * @param appId        应用 ID
      * @return 对象存储访问 URL
      */
     public String uploadRecolored(String svgUrl, String primaryColor, long appId) {

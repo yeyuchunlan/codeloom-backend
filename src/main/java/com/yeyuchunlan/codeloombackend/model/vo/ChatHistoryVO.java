@@ -36,12 +36,12 @@ public class ChatHistoryVO implements Serializable {
     private String messageType;
 
     /**
-     * 应用 id
+     * 应用 ID
      */
     private Long appId;
 
     /**
-     * 创建用户 id
+     * 创建用户 ID
      */
     private Long userId;
 

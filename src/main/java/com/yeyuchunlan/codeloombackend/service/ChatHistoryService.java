@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 对话历史 服务层。
+ * 对话历史服务。
  *
  * @author yeyuchunlan
  */
@@ -21,10 +21,10 @@ public interface ChatHistoryService extends IService<ChatHistory> {
     /**
      * 添加对话消息。
      *
-     * @param appId     应用id
+     * @param appId     应用 ID
      * @param message   消息
      * @param messageType 消息类型
-     * @param userId    用户id
+     * @param userId    用户 ID
      * @return 是否添加成功
      */
     boolean addChatMessage(Long appId, String message, String messageType, Long userId);
@@ -32,19 +32,19 @@ public interface ChatHistoryService extends IService<ChatHistory> {
     /**
      * 新增对话消息（可携带深度思考）。
      *
-     * @param appId            应用id
+     * @param appId            应用 ID
      * @param message          消息内容
      * @param messageType      消息类型
-     * @param userId           用户id
+     * @param userId           用户 ID
      * @param reasoningContent 深度思考，无则为 null
      * @return 是否成功
      */
     boolean addChatMessage(Long appId, String message, String messageType, Long userId, String reasoningContent);
 
     /**
-     * 根据应用id删除对话消息。
+     * 根据应用 ID删除对话消息。
      *
-     * @param appId 应用id
+     * @param appId 应用 ID
      * @return 是否删除成功
      */
     boolean deleteByAppId(Long appId);
@@ -60,9 +60,9 @@ public interface ChatHistoryService extends IService<ChatHistory> {
 
 
     /**
-     * 根据应用id分页获取对话消息。
+     * 根据应用 ID分页获取对话消息。
      *
-     * @param appId       应用id
+     * @param appId       应用 ID
      * @param pageSize    页大小
      * @param lastCreateTime 最后创建时间
      * @param loginUser   登录用户

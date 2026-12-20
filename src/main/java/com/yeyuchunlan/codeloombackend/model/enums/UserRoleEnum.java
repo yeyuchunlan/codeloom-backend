@@ -3,7 +3,7 @@ package com.yeyuchunlan.codeloombackend.model.enums;
 import cn.hutool.core.util.ObjUtil;
 import lombok.Getter;
 /**
- * 用户角色枚举
+ * 用户角色枚举。
  *
  * @author yeyuchunlan
  */
@@ -13,8 +13,14 @@ public enum UserRoleEnum {
     USER("用户", "user"),
     ADMIN("管理员", "admin");
 
+    /**
+     * 中文描述
+     */
     private final String text;
 
+    /**
+     * 枚举值
+     */
     private final String value;
 
     UserRoleEnum(String text, String value) {
@@ -23,10 +29,10 @@ public enum UserRoleEnum {
     }
 
     /**
-     * 根据 value 获取枚举
+     * 根据枚举值获取枚举，不存在返回 null。
      *
-     * @param value 枚举值的value
-     * @return 枚举值
+     * @param value 枚举值
+     * @return 匹配的枚举，不存在返回 null
      */
     public static UserRoleEnum getEnumByValue(String value) {
         if (ObjUtil.isEmpty(value)) {

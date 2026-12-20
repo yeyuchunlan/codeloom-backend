@@ -2,7 +2,7 @@ package com.yeyuchunlan.codeloombackend.exception;
 
 import lombok.Getter;
 /**
- * 错误码
+ * 错误码。
  */
 @Getter
 public enum ErrorCode {

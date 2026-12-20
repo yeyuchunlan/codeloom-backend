@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Pixabay 图片搜索配置类
+ * Pixabay 图片搜索配置类。
  */
 @Configuration
 @ConfigurationProperties(prefix = "pixabay")

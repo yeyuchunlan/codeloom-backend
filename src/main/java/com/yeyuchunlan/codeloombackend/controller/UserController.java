@@ -22,6 +22,8 @@ import com.yeyuchunlan.codeloombackend.model.dto.user.UserUpdateRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
+import com.yeyuchunlan.codeloombackend.ratelimit.annotation.RateLimit;
+import com.yeyuchunlan.codeloombackend.ratelimit.enums.RateLimitType;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,7 +38,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
- * 用户 控制层。
+ * 用户接口。
  *
  * @author yeyuchunlan
  */
@@ -54,16 +56,14 @@ public class UserController {
      * @return 注册结果
      */
     @PostMapping("/register")
+    @RateLimit(key = "user:register", limitType = RateLimitType.IP, rate = 5, rateInterval = 60,
+            message = "注册请求过于频繁，请稍后再试")
     public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
-        // 校验参数
         ThrowUtils.throwIf(userRegisterRequest == null, ErrorCode.PARAMS_ERROR);
-        //获取用户参数
         String userAccount = userRegisterRequest.getUserAccount();
         String userPassword = userRegisterRequest.getUserPassword();
         String checkPassword = userRegisterRequest.getCheckPassword();
-        // 调用服务层方法进行用户注册
         long result = userService.userRegister(userAccount, userPassword, checkPassword);
-        // 返回结果
         return ResultUtils.success(result);
     }
 
@@ -76,15 +76,13 @@ public class UserController {
      * @return 登录结果
      */
     @PostMapping("/login")
+    @RateLimit(key = "user:login", limitType = RateLimitType.IP, rate = 10, rateInterval = 60,
+            message = "登录请求过于频繁，请稍后再试")
     public BaseResponse<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest, HttpServletRequest request) {
-        // 校验参数
         ThrowUtils.throwIf(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
-        // 获取用户参数
         String userAccount = userLoginRequest.getUserAccount();
         String userPassword = userLoginRequest.getUserPassword();
-        // 调用服务层方法进行用户登录
         LoginUserVO loginUserVO = userService.userLogin(userAccount, userPassword, request);
-        // 返回结果
         return ResultUtils.success(loginUserVO);
     }
 
@@ -97,9 +95,7 @@ public class UserController {
      */
     @GetMapping("/get/login")
     public BaseResponse<LoginUserVO> getLoginUser(HttpServletRequest request) {
-        // 调用服务层方法获取当前登录用户
         User loginUser = userService.getLoginUser(request);
-        // 调用服务层方法获取脱敏后的用户信息
         return ResultUtils.success(userService.getLoginUserVO(loginUser));
     }
 
@@ -112,28 +108,24 @@ public class UserController {
      */
     @PostMapping("/logout")
     public BaseResponse<Boolean> userLogout(HttpServletRequest request) {
-        // 校验参数
         ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
-        // 调用服务层方法进行用户登出
         boolean result = userService.userLogout(request);
-        // 返回结果
         return ResultUtils.success(result);
     }
 
 
     /**
-     * 创建用户(仅管理员)
+     * 创建用户（仅管理员）
+     *
      * @param userAddRequest 用户添加请求
-     * @return 新增用户的 id
+     * @return 新增用户 ID
      */
     @PostMapping("/add")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Long> addUser(@RequestBody UserAddRequest userAddRequest) {
-        // 校验参数
         ThrowUtils.throwIf(userAddRequest == null, ErrorCode.PARAMS_ERROR);
         User user = new User();
         BeanUtil.copyProperties(userAddRequest, user);
-        // 默认密码 12345678
         final String DEFAULT_PASSWORD = "12345678";
         String encryptPassword = userService.getEncryptPassword(DEFAULT_PASSWORD);
         user.setUserPassword(encryptPassword);
@@ -143,7 +135,8 @@ public class UserController {
     }
 
     /**
-     * 删除用户(仅管理员)
+     * 删除用户（仅管理员）
+     *
      * @param deleteRequest 删除请求
      * @return 是否删除成功
      */
@@ -167,7 +160,8 @@ public class UserController {
     }
 
     /**
-     * 更新用户(仅管理员)
+     * 更新用户（仅管理员）
+     *
      * @param userUpdateRequest 用户更新请求
      * @return 是否更新成功
      */
@@ -198,7 +192,6 @@ public class UserController {
         long pageSize = userQueryRequest.getPageSize();
         Page<User> userPage = userService.page(Page.of(pageNum, pageSize),
                 userService.getQueryWrapper(userQueryRequest));
-        // 数据脱敏
         Page<UserVO> userVOPage = new Page<>(pageNum, pageSize, userPage.getTotalRow());
         List<UserVO> userVOList = userService.getUserVOList(userPage.getRecords());
         userVOPage.setRecords(userVOList);

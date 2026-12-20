@@ -46,7 +46,7 @@ public class ChatTurnSummaryVO implements Serializable {
     private Long toolCount;
 
     /**
-     * 状态：completed / stopped / failed
+     * 状态：completed / stopped / failed / summary
      */
     private String status;
 

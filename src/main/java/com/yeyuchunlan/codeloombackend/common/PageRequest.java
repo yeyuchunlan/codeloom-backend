@@ -2,7 +2,7 @@ package com.yeyuchunlan.codeloombackend.common;
 
 import lombok.Data;
 /**
- * 分页请求参数
+ * 分页请求参数。
  */
 @Data
 public class PageRequest {

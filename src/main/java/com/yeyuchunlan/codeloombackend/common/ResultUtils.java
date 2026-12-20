@@ -2,7 +2,7 @@ package com.yeyuchunlan.codeloombackend.common;
 
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 /**
- * 返回结果工具类
+ * 返回结果工具类。
  *
  */
 public class ResultUtils {

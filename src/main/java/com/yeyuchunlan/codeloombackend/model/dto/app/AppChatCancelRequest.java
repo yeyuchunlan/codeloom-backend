@@ -15,7 +15,7 @@ public class AppChatCancelRequest implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 应用 id
+     * 应用 ID
      */
     private Long appId;
 }

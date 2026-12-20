@@ -15,7 +15,7 @@ import java.io.File;
 
 /**
  * 图片资源转存管理器
- * 将外部图片下载后上传到对象存储，统一走临时文件 -> COS 上传 -> 清理的流程
+ * 将外部图片下载后上传到对象存储，统一走临时文件 -> COS 上传 -> 清理的流程。
  */
 @Component
 @Slf4j
@@ -33,7 +33,7 @@ public class ImageAssetManager {
      * 下载远程图片并转存到对象存储
      *
      * @param sourceUrl 图片远程地址
-     * @param appId     应用 id
+     * @param appId     应用 ID
      * @param category  业务分类（photos / illustrations / logos）
      * @return 对象存储访问 URL
      */

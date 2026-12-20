@@ -24,7 +24,7 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
 /**
- * AI代码生成服务工厂（无缓存：每次请求按 appId + codeGenType 动态创建）
+ * AI 代码生成服务工厂（无缓存：每次请求按 appId + codeGenType 动态创建）。
  */
 @Component
 public class AiCodeGeneratorServiceFactory {
@@ -55,7 +55,7 @@ public class AiCodeGeneratorServiceFactory {
 
     /**
      * 创建新的 AI 服务实例：构建 memory → 配对修复 / 事件回放 → 装配 AiServices。
-     * 本应用的并发锁由调用方（AppServiceImpl）持有，构建期间无并发写。
+     * 本应用的并发锁（Semaphore）由调用方（AppChatServiceImpl）持有，构建期间无并发写。
      */
     private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType) {
         ChatMemory chatMemory = buildChatMemory(appId, codeGenType);

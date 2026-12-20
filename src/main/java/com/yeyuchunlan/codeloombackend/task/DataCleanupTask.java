@@ -55,6 +55,10 @@ public class DataCleanupTask {
     @Resource
     private TransactionTemplate transactionTemplate;
 
+    /**
+     * 清理超过保留期的软删除应用与用户数据。
+     * 文件或 COS 清理失败时保留数据库行等待下次重试；成功后在事务内物理删除数据库记录。
+     */
     @Scheduled(cron = "${codeloom.cleanup.cron:0 0 3 * * ?}")
     public void cleanup() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);

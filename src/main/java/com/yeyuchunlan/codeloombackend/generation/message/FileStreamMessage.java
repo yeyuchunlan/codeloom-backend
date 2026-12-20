@@ -5,7 +5,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
- * 写文件工具参数增量消息：data 为解码后的文件内容增量，path 为相对路径
+ * 写文件工具参数增量消息：data 为解码后的文件内容增量，path 为相对路径。
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

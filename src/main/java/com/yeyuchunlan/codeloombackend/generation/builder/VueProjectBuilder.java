@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Vue 项目构建器
+ * Vue 项目构建器。
  */
 @Slf4j
 @Component
@@ -30,26 +30,22 @@ public class VueProjectBuilder {
             log.error("项目目录不存在: {}", projectPath);
             return VueBuildResult.fail("项目目录不存在");
         }
-        // 检查 package.json 是否存在
         File packageJson = new File(projectDir, "package.json");
         if (!packageJson.exists()) {
             log.error("package.json 文件不存在: {}", packageJson.getAbsolutePath());
             return VueBuildResult.fail("项目目录或 package.json 不存在");
         }
         log.info("开始构建 Vue 项目: {}", projectPath);
-        // 执行 npm install
         stageListener.accept(BuildStageEnum.INSTALLING);
         if (!executeNpmInstall(projectDir)) {
             log.error("npm install 执行失败");
             return VueBuildResult.fail("依赖安装失败（超时或网络异常）");
         }
-        // 执行 npm run build
         stageListener.accept(BuildStageEnum.BUILDING);
         if (!executeNpmBuild(projectDir)) {
             log.error("npm run build 执行失败");
             return VueBuildResult.fail("项目构建失败（npm run build 未成功）");
         }
-        // 验证 dist 目录是否生成
         stageListener.accept(BuildStageEnum.VERIFYING);
         File distDir = new File(projectDir, "dist");
         if (!distDir.exists()) {
@@ -74,9 +70,8 @@ public class VueProjectBuilder {
             Process process = RuntimeUtil.exec(
                     null,
                     workingDir,
-                    command.split("\\s+") // 命令分割为数组
+                    command.split("\\s+")
             );
-            // 等待进程完成，设置超时
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 // 先杀子进程（Windows 下 npm.cmd 会再起 node），再杀父进程

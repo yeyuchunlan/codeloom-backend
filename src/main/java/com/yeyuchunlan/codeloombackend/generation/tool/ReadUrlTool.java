@@ -16,7 +16,7 @@ import java.time.Duration;
 
 /**
  * 网页阅读工具
- * 通过 DeepSeek Fetch API 抓取单个网页的 Markdown 正文，供模型阅读 searchWeb 摘要之外的原文细节
+ * 通过 DeepSeek Fetch API 抓取单个网页的 Markdown 正文，供模型阅读 searchWeb 摘要之外的原文细节。
  */
 @Slf4j
 @Component
@@ -38,7 +38,7 @@ public class ReadUrlTool extends BaseTool {
     private static final int MAX_CONTENT_CHARS = 6000;
 
     /**
-     * 官方对 url 参数的长度上限
+     * 官方对 URL 参数的长度上限
      */
     private static final int MAX_URL_LENGTH = 8192;
 

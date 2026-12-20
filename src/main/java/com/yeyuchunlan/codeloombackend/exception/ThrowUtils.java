@@ -1,6 +1,6 @@
 package com.yeyuchunlan.codeloombackend.exception;
 /**
- * 抛异常工具类
+ * 抛异常工具类。
  *
  */
 public class ThrowUtils {

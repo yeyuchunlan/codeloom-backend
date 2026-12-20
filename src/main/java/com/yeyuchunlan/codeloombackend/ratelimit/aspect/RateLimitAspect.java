@@ -22,7 +22,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.lang.reflect.Method;
 import java.time.Duration;
 
-
+/**
+ * 基于 Redisson RRateLimiter 的接口限流切面，处理标注 @RateLimit 的方法。
+ * 计数 key 在 Redis 中保留 1 小时过期，避免长期堆积。
+ */
 @Aspect
 @Component
 public class RateLimitAspect {
@@ -31,15 +34,18 @@ public class RateLimitAspect {
     @Resource
     private UserService userService;
 
+    /**
+     * 按注解配置消耗一次限流令牌，超限抛出 42900 业务异常。
+     *
+     * @param point     连接点
+     * @param rateLimit 限流注解配置
+     */
     @Before("@annotation(rateLimit)")
     public void doBefore(JoinPoint point, RateLimit rateLimit) {
         String key = generateRateLimitKey(point, rateLimit);
-        // 使用Redisson的分布式限流器
         RRateLimiter rateLimiter = redissonClient.getRateLimiter(key);
-        rateLimiter.expire(Duration.ofHours(1)); // 1 小时后过期
-        // 设置限流器参数：每个时间窗口允许的请求数和时间窗口
+        rateLimiter.expire(Duration.ofHours(1));
         rateLimiter.trySetRate(RateType.OVERALL, rateLimit.rate(), rateLimit.rateInterval(), RateIntervalUnit.SECONDS);
-        // 尝试获取令牌，如果获取失败则限流
         if (!rateLimiter.tryAcquire(1)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUEST, rateLimit.message());
         }
@@ -48,21 +54,17 @@ public class RateLimitAspect {
     private String generateRateLimitKey(JoinPoint point, RateLimit rateLimit) {
         StringBuilder keyBuilder = new StringBuilder();
         keyBuilder.append("rate_limit:");
-        // 添加自定义前缀
         if (!rateLimit.key().isEmpty()) {
             keyBuilder.append(rateLimit.key()).append(":");
         }
-        // 根据限流类型生成不同的key
         switch (rateLimit.limitType()) {
             case API:
-                // 接口级别：方法名
                 MethodSignature signature = (MethodSignature) point.getSignature();
                 Method method = signature.getMethod();
                 keyBuilder.append("api:").append(method.getDeclaringClass().getSimpleName())
                         .append(".").append(method.getName());
                 break;
             case USER:
-                // 用户级别：用户ID
                 try {
                     ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
                     if (attributes != null) {
@@ -70,16 +72,15 @@ public class RateLimitAspect {
                         User loginUser = userService.getLoginUser(request);
                         keyBuilder.append("user:").append(loginUser.getId());
                     } else {
-                        // 无法获取请求上下文，使用IP限流
+                        // 无请求上下文时降级为 IP 限流
                         keyBuilder.append("ip:").append(getClientIP());
                     }
                 } catch (BusinessException e) {
-                    // 未登录用户使用IP限流
+                    // 未登录时降级为 IP 限流
                     keyBuilder.append("ip:").append(getClientIP());
                 }
                 break;
             case IP:
-                // IP级别：客户端IP
                 keyBuilder.append("ip:").append(getClientIP());
                 break;
             default:
@@ -93,16 +94,17 @@ public class RateLimitAspect {
             return "unknown";
         }
         HttpServletRequest request = attributes.getRequest();
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
+        // Nginx 用 $remote_addr 覆盖 X-Real-IP；X-Forwarded-For 首段可被客户端伪造，取最后一段
+        String ip = request.getHeader("X-Real-IP");
+        if (ip == null || ip.trim().isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("X-Forwarded-For");
         }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        // 处理多级代理的情况
         if (ip != null && ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
+            String[] parts = ip.split(",");
+            ip = parts[parts.length - 1].trim();
+        }
+        if (ip == null || ip.trim().isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
         }
         return ip != null ? ip : "unknown";
     }

@@ -5,7 +5,7 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 /**
- * 添加应用请求
+ * 添加应用请求。
  *
  * @author yeyuchunlan
  */

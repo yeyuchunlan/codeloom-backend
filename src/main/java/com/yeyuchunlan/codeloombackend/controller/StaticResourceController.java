@@ -17,14 +17,13 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.io.File;
 
 /**
- * 便于生成时就预览效果
+ * 生成代码的静态资源预览接口。
  */
 @Hidden
 @RestController
 @RequestMapping("/static")
 public class StaticResourceController {
 
-    // 应用生成根目录（用于浏览）
     private static final String PREVIEW_ROOT_DIR = AppConstant.CODE_OUTPUT_ROOT_DIR;
 
     /**
@@ -37,27 +36,23 @@ public class StaticResourceController {
             @PathVariable String previewDir,
             HttpServletRequest request) {
         try {
-            // 获取资源路径
             String resourcePath = (String) request.getAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE);
             resourcePath = resourcePath.substring(("/static/" + previewDir).length());
-            // 如果是目录访问（不带斜杠），重定向到带斜杠的URL
+            // 目录访问缺少结尾斜杠时重定向，保证页面内相对路径正确
             if (resourcePath.isEmpty()) {
                 HttpHeaders headers = new HttpHeaders();
                 headers.add("Location", request.getRequestURI() + "/");
                 return new ResponseEntity<>(headers, HttpStatus.MOVED_PERMANENTLY);
             }
-            // 默认返回 index.html
+            // 目录默认返回 index.html
             if (resourcePath.equals("/")) {
                 resourcePath = "/index.html";
             }
-            // 构建文件路径
             String filePath = PREVIEW_ROOT_DIR + "/" + previewDir + resourcePath;
             File file = new File(filePath);
-            // 检查文件是否存在
             if (!file.exists()) {
                 return ResponseEntity.notFound().build();
             }
-            // 返回文件资源
             Resource resource = new FileSystemResource(file);
             return ResponseEntity.ok()
                     .header("Content-Type", getContentTypeWithCharset(filePath))

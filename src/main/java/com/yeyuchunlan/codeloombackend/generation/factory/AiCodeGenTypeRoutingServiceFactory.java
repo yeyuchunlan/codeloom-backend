@@ -7,13 +7,13 @@ import dev.langchain4j.service.AiServices;
 import org.springframework.stereotype.Component;
 
 /**
- * AI代码生成类型路由服务工厂
+ * AI 代码生成类型路由服务工厂。
  */
 @Component
 public class AiCodeGenTypeRoutingServiceFactory {
 
     /**
-     * 创建AI代码生成类型路由服务实例
+     * 创建AI 代码生成类型路由服务实例
      */
     public AiCodeGenTypeRoutingService createAiCodeGenTypeRoutingService() {
         // 动态获取多例的路由 ChatModel，支持并发

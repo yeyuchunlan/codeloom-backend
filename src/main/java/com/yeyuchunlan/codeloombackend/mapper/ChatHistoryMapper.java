@@ -4,7 +4,7 @@ import com.mybatisflex.core.BaseMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 
 /**
- * 对话历史 映射层。
+ * 对话历史 Mapper。
  *
  * @author yeyuchunlan
  */

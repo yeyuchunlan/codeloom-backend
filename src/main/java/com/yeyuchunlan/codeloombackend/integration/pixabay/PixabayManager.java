@@ -22,7 +22,7 @@ import java.util.Set;
 /**
  * Pixabay 图片搜索管理器
  * 官方文档：https://pixabay.com/api/docs/ ，免费额度 100 次/分钟
- * 注意：官方禁止永久热链，返回的图片 URL 仅 24 小时有效，调用方必须下载转存
+ * 注意：官方禁止永久热链，返回的图片 URL 仅 24 小时有效，调用方必须下载转存。
  */
 @Component
 @Slf4j

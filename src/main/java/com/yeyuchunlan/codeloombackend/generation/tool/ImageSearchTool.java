@@ -27,7 +27,7 @@ import java.util.Set;
 /**
  * 图片搜索工具
  * 一个工具覆盖照片/插画/矢量/扁平插画：photo/illustration/vector 走 ImageSearchManager（Pixabay/腾讯双源），
- * flat 走 unDraw 换色；关键词级 Redis 缓存跳过搜索与重排，命中后仍转存到当前应用（图片随应用生命周期清理）
+ * flat 走 unDraw 换色；关键词级 Redis 缓存跳过搜索与重排，命中后仍转存到当前应用（图片随应用生命周期清理）。
  */
 @Slf4j
 @Component

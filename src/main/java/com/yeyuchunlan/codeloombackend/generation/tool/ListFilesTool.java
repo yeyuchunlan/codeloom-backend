@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * 文件列表工具（目录按名称剪枝，遍历由共享扫描器实现）
+ * 文件列表工具（目录按名称剪枝，遍历由共享扫描器实现）。
  */
 @Slf4j
 @Component

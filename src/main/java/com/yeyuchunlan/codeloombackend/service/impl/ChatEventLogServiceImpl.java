@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 聊天事件日志 服务层实现。
+ * 聊天事件日志服务实现。
  */
 @Service
 public class ChatEventLogServiceImpl extends ServiceImpl<ChatEventLogMapper, ChatEventLog>

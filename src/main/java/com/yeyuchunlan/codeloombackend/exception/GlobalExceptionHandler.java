@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * 全局异常处理器
+ * 全局异常处理器。
  */
 @Hidden
 @RestControllerAdvice
@@ -34,18 +34,15 @@ public class GlobalExceptionHandler {
     public BaseResponse<?> businessExceptionHandler(BusinessException e) {
         // 业务异常是预期分支（限流、无权限、正在生成等），不打堆栈，避免刷日志
         log.warn("BusinessException: code={}, message={}", e.getCode(), e.getMessage());
-        // 尝试处理 SSE 请求
         if (handleSseError(e.getCode(), e.getMessage())) {
             return null;
         }
-        // 对于普通请求，返回标准 JSON 响应
         return ResultUtils.error(e.getCode(), e.getMessage());
     }
 
     @ExceptionHandler(RuntimeException.class)
     public BaseResponse<?> runtimeExceptionHandler(RuntimeException e) {
         log.error("RuntimeException", e);
-        // 尝试处理 SSE 请求
         if (handleSseError(ErrorCode.SYSTEM_ERROR.getCode(), "系统错误")) {
             return null;
         }
@@ -62,11 +59,12 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理SSE请求的错误响应
+     * SSE 请求出错时以事件帧（business-error + done）写回响应。
+     * EventSource 只能解析事件流，返回普通 JSON 错误体时前端拿不到业务错误码。
      *
-     * @param errorCode 错误码
+     * @param errorCode    错误码
      * @param errorMessage 错误信息
-     * @return true表示是SSE请求并已处理，false表示不是SSE请求
+     * @return true 表示是 SSE 请求并已处理，false 表示不是 SSE 请求
      */
     private boolean handleSseError(int errorCode, String errorMessage) {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
@@ -75,7 +73,6 @@ public class GlobalExceptionHandler {
         }
         HttpServletRequest request = attributes.getRequest();
         HttpServletResponse response = attributes.getResponse();
-        // 判断是否是SSE请求（通过Accept头或URL路径）
         String accept = request.getHeader("Accept");
         String uri = request.getRequestURI();
         if (!((accept != null && accept.contains("text/event-stream")) ||
@@ -88,12 +85,10 @@ public class GlobalExceptionHandler {
             return true;
         }
         try {
-            // 设置SSE响应头
             response.setContentType("text/event-stream");
             response.setCharacterEncoding("UTF-8");
             response.setHeader("Cache-Control", "no-cache");
             response.setHeader("Connection", "keep-alive");
-            // 构造错误消息的SSE格式
             Map<String, Object> errorData = Map.of(
                     "error", true,
                     "code", errorCode,
@@ -106,11 +101,10 @@ public class GlobalExceptionHandler {
                     .getBytes(StandardCharsets.UTF_8));
             outputStream.write("event: done\ndata: {}\n\n".getBytes(StandardCharsets.UTF_8));
             outputStream.flush();
-            // 表示已处理SSE请求
             return true;
         } catch (IOException | IllegalStateException writeException) {
             log.error("Failed to write SSE error response", writeException);
-            // 即使写入失败，也表示这是SSE请求
+            // 即使写入失败，也表示这是 SSE 请求（如响应已提交或连接已断开）
             return true;
         }
     }

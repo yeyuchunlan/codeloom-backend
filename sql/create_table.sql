@@ -1,13 +1,9 @@
 # 数据库初始化
 
--- 创建库
 create database if not exists code_loom;
 
--- 切换库
 use code_loom;
 
--- 用户表
--- 以下是建表语句
 -- 用户表
 create table if not exists user
 (
@@ -42,10 +38,11 @@ create table if not exists app
     createTime   datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime   datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete     tinyint  default 0                 not null comment '是否删除',
-    UNIQUE KEY uk_deployKey (deployKey), -- 确保部署标识唯一
-    INDEX idx_appName (appName),         -- 提升基于应用名称的查询性能
-    INDEX idx_userId (userId)            -- 提升基于用户 ID 的查询性能
+    UNIQUE KEY uk_deployKey (deployKey),
+    INDEX idx_appName (appName),
+    INDEX idx_userId (userId)
 ) comment '应用' collate = utf8mb4_unicode_ci;
+
 -- 对话历史表
 create table if not exists chat_history
 (
@@ -58,10 +55,11 @@ create table if not exists chat_history
     createTime  datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime  datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete    tinyint  default 0                 not null comment '是否删除',
-    INDEX idx_appId (appId),                       -- 提升基于应用的查询性能
-    INDEX idx_createTime (createTime),             -- 提升基于时间的查询性能
-    INDEX idx_appId_createTime (appId, createTime) -- 游标查询核心索引
+    INDEX idx_appId (appId),
+    INDEX idx_createTime (createTime),
+    INDEX idx_appId_createTime (appId, createTime) -- 游标分页查询
 ) comment '对话历史' collate = utf8mb4_unicode_ci;
+
 -- 聊天事件日志表（记忆回放的结构化事实源；chat_history 仍为展示历史）
 create table if not exists chat_event_log
 (
@@ -86,8 +84,3 @@ create table if not exists chat_event_log
     isDelete         tinyint  default 0 not null comment '是否删除',
     index idx_appId_id (appId, id)
 ) comment '聊天事件日志' collate = utf8mb4_unicode_ci;
-
--- 上下文摘要压缩（P2）：事件日志表增加摘要回放边界列
--- 执行前请确认目标库为 code_loom；本语句只新增可空列，不影响既有数据
-alter table chat_event_log
-    add column summaryUpToId bigint null comment 'CONTEXT_SUMMARY：摘要覆盖到的最大事件 id（回放边界）';

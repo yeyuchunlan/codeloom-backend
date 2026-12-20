@@ -7,7 +7,10 @@ import lombok.EqualsAndHashCode;
 import java.io.Serial;
 import java.io.Serializable;
 
-@EqualsAndHashCode(callSuper = true)// 继承父类的属性
+/**
+ * 应用查询请求。
+ */
+@EqualsAndHashCode(callSuper = true)
 @Data
 public class AppQueryRequest extends PageRequest implements Serializable {
 
@@ -47,7 +50,7 @@ public class AppQueryRequest extends PageRequest implements Serializable {
     private Integer priority;
 
     /**
-     * 创建用户id
+     * 创建用户 ID
      */
     private Long userId;
 

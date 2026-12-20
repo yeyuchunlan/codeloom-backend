@@ -41,11 +41,17 @@ public class TurnFlushService {
     @Resource
     private MemoryProperties memoryProperties;
 
+    /**
+     * 成功收尾：写 chat_history 的 AI 行与事件日志。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void flushSuccess(TurnAccumulator accumulator) {
         flush(accumulator, null, false);
     }
 
+    /**
+     * 失败收尾：写错误文案并落 ERROR 事件。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void flushError(TurnAccumulator accumulator, String errorMessage) {
         flush(accumulator, StrUtil.blankToDefault(errorMessage, "unknown error"), false);

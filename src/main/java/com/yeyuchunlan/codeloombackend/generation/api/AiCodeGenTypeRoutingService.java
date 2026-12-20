@@ -4,10 +4,7 @@ import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.service.SystemMessage;
 
 /**
- * AI代码生成类型智能路由服务
- * 使用结构化输出直接返回枚举类型
- *
- *
+ * AI 代码生成类型路由服务：通过结构化输出直接返回枚举类型。
  */
 public interface AiCodeGenTypeRoutingService {
 

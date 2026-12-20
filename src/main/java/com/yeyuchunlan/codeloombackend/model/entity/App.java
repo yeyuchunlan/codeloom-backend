@@ -16,7 +16,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 应用 实体类。
+ * 应用实体。
  *
  * @author yeyuchunlan
  */
@@ -77,7 +77,7 @@ public class App implements Serializable {
     private Integer priority;
 
     /**
-     * 创建用户id
+     * 创建用户 ID
      */
     @Column("userId")
     private Long userId;

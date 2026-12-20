@@ -21,7 +21,7 @@ import java.util.Set;
 /**
  * 图片搜索编排层
  * 英文查询 Pixabay 主源、中文查询腾讯主源（Pixabay 中文召回差）；主源重排判空才走另一源；
- * 规则清洗 → 视觉重排 → 转存 COS
+ * 规则清洗 → 视觉重排 → 转存 COS。
  */
 @Component
 @Slf4j
@@ -72,7 +72,7 @@ public class ImageSearchManager {
      * @param count     期望数量
      * @param imageType 图片类型（photo/illustration/vector）
      * @param memoryId  会话标识（codeGenType:appId）
-     * @param appId     应用 id（转存路径用）
+     * @param appId     应用 ID（转存路径用）
      * @return 转存后的图片列表；两源均无结果时返回空列表
      */
     public List<ImageResult> search(String query, int count, String imageType, String memoryId, long appId) {

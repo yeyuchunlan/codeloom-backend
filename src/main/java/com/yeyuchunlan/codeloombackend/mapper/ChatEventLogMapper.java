@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 
 /**
- * 聊天事件日志 映射层。
+ * 聊天事件日志 Mapper。
  */
 public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
 
@@ -78,7 +78,7 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
     long countTurns(@Param("appId") Long appId);
 
     /**
-     * 批量取当前页轮次的首条用户消息摘要。
+     * 批量取指定轮次的用户消息摘要（按 id 升序）。
      */
     @Select("<script>"
             + "SELECT turnId, LEFT(content, 120) AS userPreview FROM chat_event_log "

@@ -9,7 +9,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 游标查询消息历史请求
+ * 游标查询消息历史请求。
  */
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -31,12 +31,12 @@ public class ChatHistoryQueryRequest extends PageRequest implements Serializable
     private String messageType;
 
     /**
-     * 应用id
+     * 应用 ID
      */
     private Long appId;
 
     /**
-     * 创建用户id
+     * 创建用户 ID
      */
     private Long userId;
 

@@ -7,8 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 /**
- * RedisChatMemoryStore配置类
- *
+ * Redis 会话记忆存储配置。
  */
 @Configuration
 @ConfigurationProperties(prefix = "spring.data.redis")
@@ -28,7 +27,7 @@ public class RedisChatMemoryStoreConfig {
         return RedisChatMemoryStore.builder()
                 .host(host)
                 .port(port)
-                // 新版要求 password 为 null 才走无密码分支；yml 空值会被绑定成 ""，需归一化
+                // password 须为 null 才走无密码分支；yml 空值会被绑定成 ""，需归一化
                 .password(password == null || password.isBlank() ? null : password)
                 // 普通 Redis 无 RedisJSON 模块，用 STRING（GET/SET）而非默认的 JSON（JSON.GET）
                 .storeType(StoreType.STRING)

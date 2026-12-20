@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 搜图候选（编排层内部使用，不直接返回给模型）
- * origUrl 用于转存，thumbnailUrl 用于视觉重排看图
+ * origUrl 用于转存，thumbnailUrl 用于视觉重排看图。
  */
 @Data
 @AllArgsConstructor
@@ -39,7 +39,7 @@ public class ImageCandidate {
     private int height;
 
     /**
-     * 图源：pixabay / tencent（仅日志用）
+     * 图源：pixabay / tencent（转存失败时用于区分是否可降级缩略图）
      */
     private String source;
 }

@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * COS对象存储管理器
+ * COS对象存储管理器。
  *
  * @author yupi
  */
@@ -51,10 +51,8 @@ public class CosManager {
      */
     public String uploadFile(String key, File file) {
         String normalizedKey = normalizeKey(key);
-        // 上传文件
         PutObjectResult result = putObject(normalizedKey, file);
         if (result != null) {
-            // 构建访问URL
             String host = cosClientConfig.getHost();
             String normalizedHost = host.endsWith("/") ? host : host + "/";
             String url = normalizedHost + normalizedKey;

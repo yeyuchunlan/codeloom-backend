@@ -5,7 +5,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
- * AI 思维链消息
+ * AI 思维链消息。
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

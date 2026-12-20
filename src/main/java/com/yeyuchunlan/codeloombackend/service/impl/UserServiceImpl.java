@@ -5,6 +5,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.crypto.digest.BCrypt;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
@@ -33,6 +34,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.io.IOException;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +44,7 @@ import java.util.stream.Collectors;
 import static com.yeyuchunlan.codeloombackend.constant.UserConstant.USER_LOGIN_STATE;
 
 /**
- * 用户 服务层实现。
+ * 用户服务实现。
  *
  * @author yeyuchunlan
  */
@@ -53,6 +55,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     private static final Set<String> AVATAR_CONTENT_TYPES = Set.of(
             "image/jpeg", "image/png", "image/webp", "image/gif");
+
+    // BCrypt 只取前 72 字节，超长部分会被静默忽略
+    private static final int MAX_PASSWORD_BYTES = 72;
+
+    // 历史密码摘要格式（md5(SALT + 明文)），仅用于登录校验兼容与登录后升级
+    private static final String LEGACY_MD5_SALT = "yupi";
 
     @Resource
     @Lazy
@@ -86,7 +94,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     @Override
     public long userRegister(String userAccount, String userPassword, String checkPassword) {
-        // 1. 校验参数
         if (StrUtil.hasBlank(userAccount, userPassword, checkPassword)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
         }
@@ -96,19 +103,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
         if (userPassword.length() < 8 || checkPassword.length() < 8) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户密码过短");
         }
+        if (userPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户密码过长");
+        }
         if (!userPassword.equals(checkPassword)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "两次输入的密码不一致");
         }
-        // 2. 检查是否重复
         QueryWrapper queryWrapper = new QueryWrapper();
         queryWrapper.eq("userAccount", userAccount);
         long count = this.mapper.selectCountByQuery(queryWrapper);
         if (count > 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号重复");
         }
-        // 3. 加密
         String encryptPassword = getEncryptPassword(userPassword);
-        // 4. 插入数据
         User user = new User();
         user.setUserAccount(userAccount);
         user.setUserPassword(encryptPassword);
@@ -123,9 +130,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     @Override
     public String getEncryptPassword(String userPassword) {
-        // 盐值，混淆密码
-        final String SALT = "yupi";
-        return DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes());
+        return BCrypt.hashpw(userPassword, BCrypt.gensalt());
+    }
+
+    private boolean matchesPassword(String rawPassword, String storedPassword) {
+        if (StrUtil.isBlank(storedPassword)) {
+            return false;
+        }
+        if (isBcryptHash(storedPassword)) {
+            return BCrypt.checkpw(rawPassword, storedPassword);
+        }
+        return storedPassword.equals(encryptLegacyPassword(rawPassword));
+    }
+
+    private boolean isBcryptHash(String storedPassword) {
+        return storedPassword.startsWith("$2a$")
+                || storedPassword.startsWith("$2b$")
+                || storedPassword.startsWith("$2y$");
+    }
+
+    private String encryptLegacyPassword(String rawPassword) {
+        return DigestUtils.md5DigestAsHex((LEGACY_MD5_SALT + rawPassword).getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
@@ -141,7 +166,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     @Override
     public LoginUserVO userLogin(String userAccount, String userPassword, HttpServletRequest request) {
-        // 1. 校验参数
         if (StrUtil.hasBlank(userAccount, userPassword)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
         }
@@ -151,32 +175,32 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
         if (userPassword.length() < 8) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码错误");
         }
-        // 2. 加密
-        String encryptPassword = getEncryptPassword(userPassword);
-        // 查询用户是否存在
+        // BCrypt 每次哈希带随机盐，无法按摘要等值查询，只能先按账号取出再校验密码
         QueryWrapper queryWrapper = new QueryWrapper();
         queryWrapper.eq("userAccount", userAccount);
-        queryWrapper.eq("userPassword", encryptPassword);
         User user = this.mapper.selectOneByQuery(queryWrapper);
-        // 用户不存在
-        if (user == null) {
+        if (user == null || !matchesPassword(userPassword, user.getUserPassword())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
         }
-        // 3. 记录用户的登录态
+        // 历史 MD5 摘要在登录成功后升级为 BCrypt
+        if (!isBcryptHash(user.getUserPassword())) {
+            User upgradeUser = new User();
+            upgradeUser.setId(user.getId());
+            upgradeUser.setUserPassword(getEncryptPassword(userPassword));
+            upgradeUser.setUpdateTime(LocalDateTime.now());
+            this.updateById(upgradeUser);
+        }
         request.getSession().setAttribute(USER_LOGIN_STATE, user);
-        // 4. 获得脱敏后的用户信息
         return this.getLoginUserVO(user);
     }
 
     @Override
     public User getLoginUser(HttpServletRequest request) {
-        // 先判断是否已登录
         Object userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
         User currentUser = (User) userObj;
         if (currentUser == null || currentUser.getId() == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
-        // 从数据库查询（追求性能的话可以注释，直接返回上述结果）
         long userId = currentUser.getId();
         currentUser = this.getById(userId);
         if (currentUser == null) {
@@ -187,12 +211,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     @Override
     public boolean userLogout(HttpServletRequest request) {
-        // 先判断是否已登录
         Object userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
         if (userObj == null) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "未登录");
         }
-        // 移除登录态
         request.getSession().removeAttribute(USER_LOGIN_STATE);
         return true;
     }
@@ -202,11 +224,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
         if (userId == null || userId <= 0 || StrUtil.hasBlank(oldPassword, newPassword)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
         }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "新密码过长");
+        }
         User user = this.getById(userId);
         if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "用户不存在");
         }
-        if (!user.getUserPassword().equals(getEncryptPassword(oldPassword))) {
+        if (!matchesPassword(oldPassword, user.getUserPassword())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "旧密码错误");
         }
         User updateUser = new User();

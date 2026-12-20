@@ -4,7 +4,7 @@ import cn.hutool.json.JSONObject;
 
 /**
  * 工具基类
- * 定义所有工具的通用接口
+ * 定义所有工具的通用接口。
  */
 public abstract class BaseTool {
 

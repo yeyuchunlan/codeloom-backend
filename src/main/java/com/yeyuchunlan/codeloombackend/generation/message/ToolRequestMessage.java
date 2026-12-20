@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
- * 工具调用消息
+ * 工具调用消息。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 /**
- * Redisson配置类
+ * Redisson 客户端配置：按 spring.data.redis 配置连接单机 Redis。
  */
 @Configuration
 public class RedissonConfig {
@@ -39,7 +39,6 @@ public class RedissonConfig {
                 .setTimeout(3000)
                 .setRetryAttempts(3)
                 .setRetryInterval(1500);
-        // 如果有密码则设置密码
         if (redisPassword != null && !redisPassword.isEmpty()) {
             singleServerConfig.setPassword(redisPassword);
         }

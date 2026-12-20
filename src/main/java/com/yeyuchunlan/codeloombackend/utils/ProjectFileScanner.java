@@ -39,6 +39,9 @@ public final class ProjectFileScanner {
     private ProjectFileScanner() {
     }
 
+    /**
+     * 文件名或扩展名命中忽略清单时返回 true（构建产物、依赖目录、环境配置等）。
+     */
     public static boolean shouldIgnore(String fileName) {
         return IGNORED_NAMES.contains(fileName)
                 || IGNORED_EXTENSIONS.stream().anyMatch(fileName::endsWith);

@@ -14,7 +14,7 @@ import java.nio.file.Path;
 
 /**
  * 文件删除工具
- * 支持 AI 通过工具调用的方式删除文件
+ * 支持 AI 通过工具调用的方式删除文件。
  */
 @Slf4j
 @Component
@@ -42,7 +42,6 @@ public class FileDeleteTool extends BaseTool {
             if (!Files.isRegularFile(path)) {
                 return "错误：指定路径不是文件，无法删除 - " + relativeFilePath;
             }
-            // 安全检查：避免删除重要文件
             String fileName = path.getFileName().toString();
             if (isImportantFile(fileName)) {
                 return "错误：不允许删除重要文件 - " + fileName;

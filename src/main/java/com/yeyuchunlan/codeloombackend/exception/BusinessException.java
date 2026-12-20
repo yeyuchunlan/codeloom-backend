@@ -2,7 +2,7 @@ package com.yeyuchunlan.codeloombackend.exception;
 
 import lombok.Getter;
 /**
- * 业务异常
+ * 业务异常。
  */
 @Getter
 public class BusinessException extends RuntimeException {

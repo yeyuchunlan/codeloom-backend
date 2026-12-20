@@ -4,7 +4,7 @@ import com.mybatisflex.core.BaseMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 
 /**
- * 应用 映射层。
+ * 应用 Mapper。
  *
  * @author yeyuchunlan
  */

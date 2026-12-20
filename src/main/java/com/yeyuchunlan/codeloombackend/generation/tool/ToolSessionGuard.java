@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * 工具会话护栏
  * 统计同一应用单轮对话内的工具调用次数与连续失败次数，防止外部服务故障时模型无限重试；
- * 付费工具计数每轮开始由 resetRoundCounters 重置，10 分钟空闲过期仅作兜底
+ * 付费工具计数每轮开始由 resetRoundCounters 重置，10 分钟空闲过期仅作兜底。
  */
 @Component
 public class ToolSessionGuard {

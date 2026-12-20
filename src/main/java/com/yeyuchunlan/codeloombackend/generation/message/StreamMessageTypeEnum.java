@@ -3,7 +3,7 @@ package com.yeyuchunlan.codeloombackend.generation.message;
 import lombok.Getter;
 
 /**
- * 流式消息类型枚举
+ * 流式消息类型枚举。
  */
 @Getter
 public enum StreamMessageTypeEnum {

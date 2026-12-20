@@ -6,7 +6,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 应用构建请求类
+ * 应用构建请求类。
  *
  * @author yeyuchunlan
  */
@@ -14,7 +14,7 @@ import java.io.Serializable;
 public class AppBuildRequest implements Serializable {
 
     /**
-     * 应用 id
+     * 应用 ID
      */
     private Long appId;
 

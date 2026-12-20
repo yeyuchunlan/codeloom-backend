@@ -1,5 +1,8 @@
 package com.yeyuchunlan.codeloombackend.constant;
 
+/**
+ * 应用相关常量。
+ */
 public interface AppConstant {
 
     /**

@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 
+/**
+ * 网页截图服务实现。
+ */
 @Service
 @Slf4j
 public class ScreenshotServiceImpl implements ScreenshotService {
@@ -28,17 +31,14 @@ public class ScreenshotServiceImpl implements ScreenshotService {
     public String generateAndUploadScreenshot(String webUrl, long appId) {
         ThrowUtils.throwIf(StrUtil.isBlank(webUrl), ErrorCode.PARAMS_ERROR, "网页URL不能为空");
         log.info("开始生成网页截图，URL: {}", webUrl);
-        // 1. 生成本地截图
         String localScreenshotPath = webScreenshotManager.saveWebPageScreenshot(webUrl);
         ThrowUtils.throwIf(StrUtil.isBlank(localScreenshotPath), ErrorCode.OPERATION_ERROR, "本地截图生成失败");
         try {
-            // 2. 上传到对象存储
             String cosUrl = uploadScreenshotToCos(localScreenshotPath, appId);
             ThrowUtils.throwIf(StrUtil.isBlank(cosUrl), ErrorCode.OPERATION_ERROR, "截图上传对象存储失败");
             log.info("网页截图生成并上传成功: {} -> {}", webUrl, cosUrl);
             return cosUrl;
         } finally {
-            // 3. 清理本地文件
             cleanupLocalFile(localScreenshotPath);
         }
     }
@@ -47,7 +47,7 @@ public class ScreenshotServiceImpl implements ScreenshotService {
      * 上传截图到对象存储
      *
      * @param localScreenshotPath 本地截图路径
-     * @param appId               应用 id
+     * @param appId               应用 ID
      * @return 对象存储访问URL，失败返回null
      */
     private String uploadScreenshotToCos(String localScreenshotPath, long appId) {
@@ -71,7 +71,7 @@ public class ScreenshotServiceImpl implements ScreenshotService {
     }
 
     /**
-     * 清理本地文件
+     * 删除本次截图生成的临时目录
      *
      * @param localFilePath 本地文件路径
      */

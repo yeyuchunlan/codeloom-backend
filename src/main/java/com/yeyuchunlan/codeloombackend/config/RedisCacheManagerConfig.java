@@ -13,6 +13,9 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import java.time.Duration;
 
+/**
+ * Redis 缓存管理器配置：默认 30 分钟过期，精选应用列表单独 5 分钟。
+ */
 @Configuration
 public class RedisCacheManagerConfig {
 

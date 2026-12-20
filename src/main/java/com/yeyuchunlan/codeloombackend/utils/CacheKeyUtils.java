@@ -4,7 +4,7 @@ import cn.hutool.crypto.digest.DigestUtil;
 import cn.hutool.json.JSONUtil;
 
 /**
- * 缓存 key 生成工具类
+ * 缓存 key 生成工具类。
  *
  * @author yupi
  */
@@ -20,7 +20,6 @@ public class CacheKeyUtils {
         if (obj == null) {
             return DigestUtil.md5Hex("null");
         }
-        // 先转JSON，再MD5
         String jsonStr = JSONUtil.toJsonStr(obj);
         return DigestUtil.md5Hex(jsonStr);
     }

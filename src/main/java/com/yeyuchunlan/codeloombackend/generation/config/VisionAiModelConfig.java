@@ -13,7 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 视觉理解模型配置（搜图视觉重排）
+ * 视觉理解模型配置（搜图视觉重排）。
  */
 @Configuration
 @ConfigurationProperties(prefix = "langchain4j.open-ai.vision-chat-model")

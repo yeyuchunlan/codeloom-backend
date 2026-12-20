@@ -25,7 +25,7 @@ public class UserSelfUpdateRequest implements Serializable {
     private String userProfile;
 
     /**
-     * 用户头像 URL（必须为本站 COS 头像桶）
+     * 用户头像 URL（必须为本站 COS 下当前用户的头像地址）
      */
     private String userAvatar;
 }

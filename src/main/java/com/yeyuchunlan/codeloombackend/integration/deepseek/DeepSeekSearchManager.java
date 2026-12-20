@@ -17,7 +17,7 @@ import java.util.List;
 
 /**
  * DeepSeek 联网搜索管理器
- * 官方文档：https://api-docs.deepseek.com/zh-cn/guides/search/ ，按成功请求计费 5 元/千次，无结果不计费
+ * 官方文档：https://api-docs.deepseek.com/zh-cn/guides/search/ ，按成功请求计费 5 元/千次，无结果不计费。
  */
 @Component
 @Slf4j

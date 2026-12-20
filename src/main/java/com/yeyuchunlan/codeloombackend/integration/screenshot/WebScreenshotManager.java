@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 网页截图管理器：所有截图任务提交到单线程 executor 串行执行，WebDriver 只由 worker 线程访问
+ * 网页截图管理器：所有截图任务提交到单线程 executor 串行执行，WebDriver 只由 worker 线程访问。
  *
  * @author yeyuchunlan
  */
@@ -72,29 +72,21 @@ public class WebScreenshotManager {
         if (webDriver == null) {
             webDriver = initChromeDriver(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         }
-        // 创建临时目录
         String rootPath = System.getProperty("user.dir") + File.separator + "tmp" + File.separator + "screenshots"
                 + File.separator + UUID.randomUUID().toString().substring(0, 8);
         FileUtil.mkdir(rootPath);
-        // 图片后缀
         final String IMAGE_SUFFIX = ".png";
-        // 原始截图文件路径
         String imageSavePath = rootPath + File.separator + RandomUtil.randomNumbers(5) + IMAGE_SUFFIX;
-        // 访问网页
         webDriver.get(webUrl);
-        // 等待页面加载完成
         waitForPageLoad(webDriver);
-        // 截图
         byte[] screenshotBytes = ((TakesScreenshot) webDriver).getScreenshotAs(OutputType.BYTES);
-        // 保存原始图片
         saveImage(screenshotBytes, imageSavePath);
         log.info("原始截图保存成功: {}", imageSavePath);
-        // 压缩图片
         final String COMPRESSION_SUFFIX = "_compressed.jpg";
         String compressedImagePath = rootPath + File.separator + RandomUtil.randomNumbers(5) + COMPRESSION_SUFFIX;
         compressImage(imageSavePath, compressedImagePath);
         log.info("压缩图片保存成功: {}", compressedImagePath);
-        // 删除原始图片，只保留压缩图片
+        // 只保留压缩图片，删除原始截图
         FileUtil.del(imageSavePath);
         return compressedImagePath;
     }
@@ -134,35 +126,23 @@ public class WebScreenshotManager {
             if (StrUtil.isNotBlank(driverPath)) {
                 System.setProperty("webdriver.chrome.driver", driverPath);
             } else {
-                // 自动管理 ChromeDriver
                 WebDriverManager.chromedriver().setup();
             }
-            // 配置 Chrome 选项
             ChromeOptions options = new ChromeOptions();
             if (StrUtil.isNotBlank(chromeBin)) {
                 options.setBinary(chromeBin);
             }
             // DOMContentLoaded 后就返回，不等图片等子资源全部加载完（否则重页面会触发 pageLoadTimeout）
             options.setPageLoadStrategy(PageLoadStrategy.EAGER);
-            // 无头模式
             options.addArguments("--headless");
-            // 禁用GPU（在某些环境下避免问题）
             options.addArguments("--disable-gpu");
-            // 禁用沙盒模式（Docker环境需要）
             options.addArguments("--no-sandbox");
-            // 禁用开发者shm使用
             options.addArguments("--disable-dev-shm-usage");
-            // 设置窗口大小
             options.addArguments(String.format("--window-size=%d,%d", width, height));
-            // 禁用扩展
             options.addArguments("--disable-extensions");
-            // 设置用户代理
             options.addArguments("--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36");
-            // 创建驱动
             WebDriver driver = new ChromeDriver(options);
-            // 设置页面加载超时
             driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(30));
-            // 设置隐式等待
             driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(10));
             return driver;
         } catch (Exception e) {
@@ -187,7 +167,6 @@ public class WebScreenshotManager {
      * 压缩图片
      */
     private static void compressImage(String originalImagePath, String compressedImagePath) {
-        // 压缩图片质量（0.1 = 10% 质量）
         final float COMPRESSION_QUALITY = 0.3f;
         try {
             ImgUtil.compress(
@@ -206,14 +185,12 @@ public class WebScreenshotManager {
      */
     private static void waitForPageLoad(WebDriver driver) {
         try {
-            // 创建等待页面加载对象
             WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(10));
-            // 等待 document.readyState 为complete
             wait.until(webDriver ->
                     ((JavascriptExecutor) webDriver).executeScript("return document.readyState")
                             .equals("complete")
             );
-            // 额外等待一段时间，确保动态内容加载完成
+            // 额外等待动态内容渲染
             Thread.sleep(2000);
             log.info("页面加载完成");
         } catch (Exception e) {

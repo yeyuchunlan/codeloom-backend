@@ -7,7 +7,7 @@ import dev.langchain4j.service.AiServices;
 import org.springframework.stereotype.Component;
 
 /**
- * AI 上下文摘要服务工厂
+ * AI 上下文摘要服务工厂。
  */
 @Component
 public class AiContextSummaryServiceFactory {

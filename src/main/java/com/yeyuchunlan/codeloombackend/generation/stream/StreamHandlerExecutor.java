@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 流处理器执行器
- * 三类应用的 TokenStream 统一交由 JsonMessageStreamHandler 处理
+ * 三类应用的 TokenStream 统一交由 JsonMessageStreamHandler 处理。
  */
 @Component
 public class StreamHandlerExecutor {

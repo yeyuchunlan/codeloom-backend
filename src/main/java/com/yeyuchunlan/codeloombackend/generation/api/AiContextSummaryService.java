@@ -3,7 +3,7 @@ package com.yeyuchunlan.codeloombackend.generation.api;
 import dev.langchain4j.service.SystemMessage;
 
 /**
- * AI 上下文摘要服务
+ * AI 上下文摘要服务。
  */
 public interface AiContextSummaryService {
 

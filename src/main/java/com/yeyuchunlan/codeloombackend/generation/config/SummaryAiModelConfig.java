@@ -13,7 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 上下文摘要模型配置
+ * 上下文摘要模型配置。
  */
 @Configuration
 @ConfigurationProperties(prefix = "langchain4j.open-ai.summary-chat-model")

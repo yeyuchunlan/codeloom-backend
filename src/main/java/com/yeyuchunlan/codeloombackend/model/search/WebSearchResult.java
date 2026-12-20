@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 联网搜索结果
+ * 联网搜索结果。
  */
 @Data
 @AllArgsConstructor

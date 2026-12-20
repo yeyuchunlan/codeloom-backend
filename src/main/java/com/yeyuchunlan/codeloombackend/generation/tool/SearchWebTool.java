@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * 联网搜索工具
- * 通过 DeepSeek Search API 查询公开资料，解决模型对新角色、新作品等特定事物的知识盲区
+ * 通过 DeepSeek Search API 查询公开资料，解决模型对新角色、新作品等特定事物的知识盲区。
  */
 @Slf4j
 @Component

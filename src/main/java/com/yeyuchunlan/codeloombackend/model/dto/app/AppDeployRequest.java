@@ -6,13 +6,13 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 应用部署请求类
+ * 应用部署请求类。
  */
 @Data
 public class AppDeployRequest implements Serializable {
 
     /**
-     * 应用 id
+     * 应用 ID
      */
     private Long appId;
 

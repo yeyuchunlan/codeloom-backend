@@ -6,7 +6,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * Vue 项目构建状态
+ * Vue 项目构建状态。
  *
  * @author yeyuchunlan
  */
@@ -14,7 +14,7 @@ import java.io.Serializable;
 public class BuildStatusVO implements Serializable {
 
     /**
-     * 应用 id
+     * 应用 ID
      */
     private Long appId;
 
@@ -24,7 +24,7 @@ public class BuildStatusVO implements Serializable {
     private String status;
 
     /**
-     * 构建阶段（BuildStageEnum.value），仅构建中有值
+     * 构建阶段（BuildStageEnum.value），仅构建中可能非空
      */
     private String stage;
 

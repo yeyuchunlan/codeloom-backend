@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 图片搜索结果（照片 / 插画通用）
+ * 图片搜索结果（照片 / 插画通用）。
  */
 @Data
 @AllArgsConstructor

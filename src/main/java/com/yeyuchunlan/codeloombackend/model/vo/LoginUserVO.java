@@ -6,7 +6,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 /**
- * 登录用户视图对象
+ * 登录用户视图对象。
  *
  * @author yeyuchunlan
  */
@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 public class LoginUserVO implements Serializable {
 
     /**
-     * 用户 id
+     * 用户 ID
      */
     private Long id;
 

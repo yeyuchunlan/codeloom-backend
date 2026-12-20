@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * AI 代码生成外观类，统一组合生成、工具调用和保存功能
+ * AI 代码生成外观类：统一入口，组合生成服务调用与流式事件转换。
  */
 @Service
 @Slf4j
@@ -61,7 +61,6 @@ public class AiCodeGeneratorFacade {
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
         }
-        // 根据 appId 获取对应的 AI 服务实例
         AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId,codeGenTypeEnum);
         String memoryId = AppProjectContext.of(appId, codeGenTypeEnum).memoryId();
         // 付费工具限额按轮重置：跟进修改轮不应被上一轮的备图/查资料计数拦截

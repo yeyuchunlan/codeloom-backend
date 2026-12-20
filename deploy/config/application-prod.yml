@@ -18,7 +18,7 @@ codeloom:
     # 4G 机器上构建排队执行，避免 npm 峰值顶爆容器内存
     max-concurrent: 1
   memory:
-    # 实测长会话峰值约 47k，60k 余量太紧；96k 仍远低于 DeepSeek 1M 上下文
+    # 长会话峰值约 47k，96k 留约一倍余量，且远低于 DeepSeek 1M 上下文
     max-tokens: 96000
   ai:
     # 4G 机器 + 512m 堆，Vue 大工程单轮很重；按堆与 GC 观测再调
@@ -53,7 +53,7 @@ langchain4j:
       send-thinking: true
       log-requests: false
       log-responses: false
-      # 与本地一致：HTML 单页实测约 11.5K token，多文件留余量
+      # HTML 单页约 11.5K token，多文件留余量
       max-tokens: 65536
       timeout: 300s
       custom-headers:
@@ -66,7 +66,7 @@ langchain4j:
       send-thinking: true
       log-requests: false
       log-responses: false
-      # 与本地一致：Vue 工程文件多、思考链长；实测 18 文件约 252 秒
+      # Vue 工程文件多、思考链长；18 文件实测约 252 秒
       max-tokens: 131072
       timeout: 600s
       custom-headers:

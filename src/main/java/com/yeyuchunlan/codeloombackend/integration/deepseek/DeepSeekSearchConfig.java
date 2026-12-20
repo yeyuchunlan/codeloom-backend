@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * DeepSeek 联网搜索配置类
+ * DeepSeek 联网搜索配置类。
  */
 @Configuration
 @ConfigurationProperties(prefix = "deepseek.search")

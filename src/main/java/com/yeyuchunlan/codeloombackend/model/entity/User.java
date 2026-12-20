@@ -16,7 +16,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 用户 实体类。
+ * 用户实体。
  *
  * @author yeyuchunlan
  */

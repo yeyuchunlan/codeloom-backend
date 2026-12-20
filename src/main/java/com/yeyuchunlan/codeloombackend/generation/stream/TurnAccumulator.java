@@ -58,6 +58,9 @@ public class TurnAccumulator {
         }
     }
 
+    /**
+     * 展示文本（写 chat_history 用）。
+     */
     public String getDisplay() {
         return displayBuilder.toString();
     }
@@ -71,6 +74,9 @@ public class TurnAccumulator {
         }
     }
 
+    /**
+     * 模型纯文本（不含工具动作标记，写「已停止」事件的 content / 记忆用）。
+     */
     public String getModelText() {
         return modelTextBuilder.toString();
     }
@@ -91,10 +97,16 @@ public class TurnAccumulator {
         }
     }
 
+    /**
+     * 合并后的深度思考文本。
+     */
     public String getThinking() {
         return thinkingBuilder.toString();
     }
 
+    /**
+     * 记录最终回复文本。
+     */
     public void setFinalText(String finalText) {
         this.finalText = finalText;
     }

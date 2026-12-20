@@ -16,7 +16,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 对话历史 实体类。
+ * 对话历史实体。
  *
  * @author yeyuchunlan
  */
@@ -54,13 +54,13 @@ public class ChatHistory implements Serializable {
     private String messageType;
 
     /**
-     * 应用id
+     * 应用 ID
      */
     @Column("appId")
     private Long appId;
 
     /**
-     * 创建用户id
+     * 创建用户 ID
      */
     @Column("userId")
     private Long userId;

@@ -5,7 +5,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 /**
- * 统一返回结果类
+ * 统一返回结果类。
  *
  * @param <T>
  */

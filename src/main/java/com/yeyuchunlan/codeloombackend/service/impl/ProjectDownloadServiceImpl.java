@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Set;
 /**
- * 项目下载服务实现类
+ * 项目下载服务实现。
  */
 @Service
 @Slf4j
@@ -55,16 +55,12 @@ public class ProjectDownloadServiceImpl implements ProjectDownloadService {
      * @return 是否允许
      */
     private boolean isPathAllowed(Path projectRoot, Path fullPath) {
-        // 获取相对路径
         Path relativePath = projectRoot.relativize(fullPath);
-        // 检查路径中的每一部分
         for (Path part : relativePath) {
             String partName = part.toString();
-            // 检查是否在忽略名称列表中
             if (IGNORED_NAMES.contains(partName)) {
                 return false;
             }
-            // 检查文件扩展名
             if (IGNORED_EXTENSIONS.stream().anyMatch(partName::endsWith)) {
                 return false;
             }
@@ -74,22 +70,18 @@ public class ProjectDownloadServiceImpl implements ProjectDownloadService {
 
     @Override
     public void downloadProjectAsZip(String projectPath, String downloadFileName, HttpServletResponse response) {
-        // 基础校验
         ThrowUtils.throwIf(StrUtil.isBlank(projectPath), ErrorCode.PARAMS_ERROR, "项目路径不能为空");
         ThrowUtils.throwIf(StrUtil.isBlank(downloadFileName), ErrorCode.PARAMS_ERROR, "下载文件名不能为空");
         File projectDir = new File(projectPath);
         ThrowUtils.throwIf(!projectDir.exists(), ErrorCode.NOT_FOUND_ERROR, "项目目录不存在");
         ThrowUtils.throwIf(!projectDir.isDirectory(), ErrorCode.PARAMS_ERROR, "指定路径不是目录");
         log.info("开始打包下载项目: {} -> {}.zip", projectPath, downloadFileName);
-        // 设置 HTTP 响应头
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/zip");
         response.addHeader("Content-Disposition",
                 String.format("attachment; filename=\"%s.zip\"", downloadFileName));
-        // 定义文件过滤器
         FileFilter filter = file -> isPathAllowed(projectDir.toPath(), file.toPath());
         try {
-            // 使用 Hutool 的 ZipUtil 直接将过滤后的目录压缩到响应输出流
             ZipUtil.zip(response.getOutputStream(), StandardCharsets.UTF_8, false, filter, projectDir);
             log.info("项目打包下载完成: {}", downloadFileName);
         } catch (Exception e) {

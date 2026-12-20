@@ -5,8 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 /**
- * 方法注解
- *
+ * 接口鉴权注解：标注方法需登录，并可按 mustRole 要求指定角色。
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

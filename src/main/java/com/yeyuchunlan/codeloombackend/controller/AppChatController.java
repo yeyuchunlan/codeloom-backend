@@ -61,19 +61,14 @@ public class AppChatController {
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
                                                        @RequestParam String message,
                                                        HttpServletRequest request) {
-        // 参数校验
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
-        // 获取当前登录用户
         User loginUser = userService.getLoginUser(request);
-        // 调用服务生成代码（流式）
         Flux<String> contentFlux = appChatService.chatToGenCode(appId, message, loginUser);
         // 独立终止信号：内容流只订阅一次，心跳随内容流结束而结束（不得二次订阅内容流）
         Sinks.Empty<Void> terminal = Sinks.empty();
-        // 转换为 ServerSentEvent 格式
         Flux<ServerSentEvent<String>> content = contentFlux
                 .map(chunk -> {
-                    // 将内容包装成JSON对象
                     Map<String, String> wrapper = Map.of("d", chunk);
                     String jsonData = jsonUtils.toJson(wrapper);
                     return ServerSentEvent.<String>builder()
@@ -107,7 +102,6 @@ public class AppChatController {
                             .build());
                 })
                 .concatWith(Mono.just(
-                        // 发送结束事件
                         ServerSentEvent.<String>builder()
                                 .event("done")
                                 .data("")

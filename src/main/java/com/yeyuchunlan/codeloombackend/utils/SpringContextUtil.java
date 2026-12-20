@@ -7,7 +7,7 @@ import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Component;
 
 /**
- * Spring 上下文工具类，用于在非 Spring 管理的地方动态获取 Bean
+ * Spring 上下文工具类，用于在非 Spring 管理的地方动态获取 Bean。
  */
 @Component
 public class SpringContextUtil implements ApplicationContextAware {

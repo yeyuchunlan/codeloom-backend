@@ -17,7 +17,7 @@ import java.util.List;
 
 /**
  * 文件编辑工具
- * 精确匹配替换文件片段：默认要求 oldString 全文件唯一，多处命中须显式 replaceAll
+ * 精确匹配替换文件片段：默认要求 oldString 全文件唯一，多处命中须显式 replaceAll。
  */
 @Slf4j
 @Component

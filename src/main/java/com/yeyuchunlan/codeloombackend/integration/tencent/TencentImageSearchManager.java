@@ -27,8 +27,8 @@ import java.util.List;
 /**
  * 腾讯云联网图像搜索（文搜图）管理器
  * 官方文档：https://cloud.tencent.com/document/product/1815/127087
- * 计费接口（60 元/千次），仅在 Pixabay 零结果时由编排层调用
- * 返回的原图 URL 带签名会过期且可能防盗链，调用方必须立即下载转存
+ * 计费接口（60 元/千次）：中文查询直接作为主源，非中文查询仅在 Pixabay 无结果时兜底
+ * 返回的原图 URL 带签名会过期且可能防盗链，调用方必须立即下载转存。
  */
 @Component
 @Slf4j

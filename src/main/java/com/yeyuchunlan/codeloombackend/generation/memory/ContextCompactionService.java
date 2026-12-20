@@ -40,7 +40,7 @@ public class ContextCompactionService {
     public static final String SUMMARY_MARKER = "[历史对话摘要，完整记录见事件日志]";
 
     /**
-     * 摘要输入超限时保留的头部长度（用于保住上一次摘要与早期关键约束）。
+     * 摘要输入超限时保留的头部长度上限（用于保住上一次摘要与早期关键约束）。
      */
     private static final int HEAD_KEEP_CHARS = 20000;
 

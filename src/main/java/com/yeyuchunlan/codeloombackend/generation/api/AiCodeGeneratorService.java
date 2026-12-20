@@ -6,14 +6,14 @@ import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.UserMessage;
 
 /**
- * AI代码生成服务
+ * AI 代码生成服务。
  */
 public interface AiCodeGeneratorService {
 
     /**
      * 生成 HTML 代码（流式）
      *
-     * @param memoryId    应用项目上下文
+     * @param memoryId    会话标识（codeGenType:appId）
      * @param userMessage 用户消息
      * @return 生成过程的流式响应
      */
@@ -23,7 +23,7 @@ public interface AiCodeGeneratorService {
     /**
      * 生成多文件代码（流式）
      *
-     * @param memoryId    应用项目上下文
+     * @param memoryId    会话标识（codeGenType:appId）
      * @param userMessage 用户消息
      * @return 生成过程的流式响应
      */
@@ -33,7 +33,7 @@ public interface AiCodeGeneratorService {
     /**
      * 生成 Vue 项目代码（流式）
      *
-     * @param memoryId    应用项目上下文
+     * @param memoryId    会话标识（codeGenType:appId）
      * @param userMessage 用户消息
      * @return 生成过程的流式响应
      */

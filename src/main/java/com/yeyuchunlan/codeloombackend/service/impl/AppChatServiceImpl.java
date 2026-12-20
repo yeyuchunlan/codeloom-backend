@@ -67,23 +67,19 @@ public class AppChatServiceImpl implements AppChatService {
 
     @Override
     public Flux<String> chatToGenCode(Long appId, String message, User loginUser) {
-        // 1. 参数校验
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
-        // 2. 查询应用信息
         App app = appMapper.selectOneById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
-        // 3. 验证用户是否有权限访问该应用，仅本人可以生成代码
+        // 仅本人可以生成代码
         if (!app.getUserId().equals(loginUser.getId())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限访问该应用");
         }
-        // 4. 获取应用的代码生成类型
         String codeGenTypeStr = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenTypeStr);
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的代码生成类型");
         }
-        // 5. 按应用加并发锁（同一应用同一时刻只允许一个生成）
         Semaphore lock = appLocks.computeIfAbsent(appId, key -> new Semaphore(1));
         if (!lock.tryAcquire()) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "该应用正在生成中，请稍后再试");
@@ -94,15 +90,12 @@ public class AppChatServiceImpl implements AppChatService {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUEST, "当前生成任务较多，请稍后再试");
         }
         try {
-            // 6. 通过校验后，添加用户消息到对话历史
             chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
-            // 7. 生成轮次标识并调用 AI 生成代码（流式）
             String turnId = IdUtil.fastSimpleUUID();
             appGenerationRegistry.begin(appId, turnId);
             Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId, turnId);
             // 记录本次回复是否真的执行过写文件/改文件/删文件
             AtomicBoolean codeChanged = new AtomicBoolean(false);
-            // 8. 收集 AI 响应内容并在完成后记录到对话历史
             return streamHandlerExecutor.doExecute(codeStream, appId, codeGenTypeEnum.getValue(), loginUser,
                             turnId, message, codeChanged)
                     .doOnComplete(() -> {

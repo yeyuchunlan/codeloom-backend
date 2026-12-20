@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * 文件内容搜索工具（grep）：按正则在项目文本文件中逐行匹配，返回 路径:行号: 内容
+ * 文件内容搜索工具（grep）：按正则在项目文本文件中逐行匹配，返回 路径:行号: 内容。
  */
 @Slf4j
 @Component

@@ -6,7 +6,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 /**
- * 用户视图对象
+ * 用户视图对象。
  *
  * @author yeyuchunlan
  */

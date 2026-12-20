@@ -5,7 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 流式消息响应基类
+ * 流式消息响应基类。
  */
 @Data
 @AllArgsConstructor

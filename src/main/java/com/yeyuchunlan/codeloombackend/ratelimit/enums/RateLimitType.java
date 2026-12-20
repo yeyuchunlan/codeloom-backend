@@ -1,6 +1,6 @@
 package com.yeyuchunlan.codeloombackend.ratelimit.enums;
 /**
- * 限流类型
+ * 限流类型。
  */
 public enum RateLimitType {
 

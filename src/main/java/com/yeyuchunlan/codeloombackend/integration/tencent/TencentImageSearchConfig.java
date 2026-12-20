@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * 腾讯云联网图像搜索（文搜图）配置
- * 与 COS 同账号时可复用同一对 secretId/secretKey
+ * 与 COS 同账号时可复用同一对 secretId/secretKey。
  */
 @Configuration
 @ConfigurationProperties(prefix = "tencent.image-search")

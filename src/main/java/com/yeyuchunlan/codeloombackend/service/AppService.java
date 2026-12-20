@@ -11,7 +11,7 @@ import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
 import java.util.List;
 
 /**
- * 应用 服务层。
+ * 应用服务。
  *
  * @author yeyuchunlan
  */
@@ -22,7 +22,7 @@ public interface AppService extends IService<App> {
      *
      * @param appAddRequest 创建参数
      * @param loginUser     登录用户
-     * @return 应用id
+     * @return 应用 ID
      */
     Long createApp(AppAddRequest appAddRequest, User loginUser);
 
@@ -54,17 +54,17 @@ public interface AppService extends IService<App> {
     /**
      * 部署应用
      *
-     * @param appId     应用id
+     * @param appId     应用 ID
      * @param loginUser 登录用户
-     * @return 部署结果
+     * @return 应用访问 URL
      */
     String deployApp(Long appId, User loginUser);
 
     /**
      * 异步生成应用截图
      *
-     * @param appId  应用id
-     * @param appUrl 应用url
+     * @param appId  应用 ID
+     * @param appUrl 应用 URL
      */
     void generateAppScreenshotAsync(Long appId, String appUrl);
 }
