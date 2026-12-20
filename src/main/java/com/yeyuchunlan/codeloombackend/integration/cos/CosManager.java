@@ -72,9 +72,6 @@ public class CosManager {
      */
     public int deleteByPrefix(String prefix) {
         String normalizedPrefix = normalizePrefix(prefix);
-        if (normalizedPrefix.isEmpty()) {
-            throw new IllegalArgumentException("COS 前缀不能为空");
-        }
         int total = 0;
         String marker = null;
         while (true) {
@@ -115,6 +112,9 @@ public class CosManager {
 
     private String normalizePrefix(String prefix) {
         String normalized = normalizeKey(prefix);
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("COS 前缀不能为空");
+        }
         if (!normalized.endsWith("/")) {
             normalized = normalized + "/";
         }
