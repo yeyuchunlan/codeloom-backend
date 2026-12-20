@@ -100,13 +100,20 @@ public class ToolResultMicroCompactor {
                     ? "[已读取文件，内容已省略；如需内容请重新调用 readFile]"
                     : "[已读取文件 " + path + "，内容已省略；如需内容请重新调用 readFile]";
         }
-        if ("readDir".equals(toolName)) {
+        // readDir/searchPhotos 为旧工具名，保留以兼容历史记忆中的工具结果
+        if ("listFiles".equals(toolName) || "readDir".equals(toolName)) {
             return StrUtil.isBlank(path)
-                    ? "[已列出目录文件清单，内容已省略；可重新调用 readDir]"
-                    : "[已列出目录 " + path + " 的文件清单，内容已省略；可重新调用 readDir]";
+                    ? "[已列出目录文件清单，内容已省略；可重新调用 listFiles]"
+                    : "[已列出目录 " + path + " 的文件清单，内容已省略；可重新调用 listFiles]";
         }
-        if ("searchPhotos".equals(toolName)) {
-            return "[已搜索图片，结果已省略；如需图片请重新调用 searchPhotos]";
+        if ("searchFiles".equals(toolName)) {
+            return "[已搜索文件内容，结果已省略；如需结果请重新调用 searchFiles]";
+        }
+        if ("searchImages".equals(toolName) || "searchPhotos".equals(toolName)) {
+            return "[已搜索图片，结果已省略；如需图片请重新调用 searchImages]";
+        }
+        if ("readUrl".equals(toolName)) {
+            return "[已阅读网页，正文已省略；如需内容请重新调用 readUrl]";
         }
         return "[已执行 " + toolName + "，结果已省略]";
     }
@@ -118,7 +125,11 @@ public class ToolResultMicroCompactor {
         try {
             JSONObject arguments = JSONUtil.parseObj(request.arguments());
             String path = arguments.getStr("relativeFilePath");
-            return StrUtil.isNotBlank(path) ? path : arguments.getStr("relativeDirPath");
+            if (StrUtil.isNotBlank(path)) {
+                return path;
+            }
+            path = arguments.getStr("relativeDirPath");
+            return StrUtil.isNotBlank(path) ? path : arguments.getStr("path");
         } catch (Exception e) {
             return null;
         }

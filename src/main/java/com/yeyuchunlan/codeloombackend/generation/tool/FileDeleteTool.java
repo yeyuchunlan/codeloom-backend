@@ -28,7 +28,8 @@ public class FileDeleteTool extends BaseTool {
     ) {
         AppProjectContext context = AppProjectContext.fromMemoryId(memoryId);
         if (!context.allowsWrite(relativeFilePath)) {
-            return "错误：当前应用类型不允许删除该文件 - " + relativeFilePath;
+            return "错误：当前应用类型不允许删除该文件 - " + relativeFilePath
+                    + "（只允许：" + context.allowedWriteFiles() + "）";
         }
         if (context.isStaticFileProject()) {
             return "错误：固定文件应用不支持删除核心文件 - " + relativeFilePath;

@@ -131,6 +131,3 @@ tencent:
     secret-id: ${COS_SECRET_ID}
     secret-key: ${COS_SECRET_KEY}
     enabled: true
-
-dashscope:
-  api-key: ${DASHSCOPE_API_KEY}

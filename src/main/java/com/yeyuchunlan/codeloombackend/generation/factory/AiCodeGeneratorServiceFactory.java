@@ -75,7 +75,7 @@ public class AiCodeGeneratorServiceFactory {
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
                     "不支持的代码生成类型: " + codeGenType.getValue());
         };
-        return buildAiService(streamingChatModel, chatMemory);
+        return buildAiService(streamingChatModel, chatMemory, codeGenType);
     }
 
     /**
@@ -102,11 +102,12 @@ public class AiCodeGeneratorServiceFactory {
                 .build();
     }
 
-    private AiCodeGeneratorService buildAiService(StreamingChatModel streamingChatModel, ChatMemory chatMemory) {
+    private AiCodeGeneratorService buildAiService(StreamingChatModel streamingChatModel, ChatMemory chatMemory,
+                                                  CodeGenTypeEnum codeGenType) {
         return AiServices.builder(AiCodeGeneratorService.class)
                 .streamingChatModel(streamingChatModel)
                 .chatMemoryProvider(memoryId -> chatMemory)
-                .tools(toolManager.getAllTools())
+                .tools(toolManager.getToolsFor(codeGenType))
                 // 全局兜底上限：单次响应内工具轮次封顶（精确控制靠 ToolSessionGuard 按工具限次）
                 .maxSequentialToolsInvocations(50)
                 .inputGuardrails(new PromptSafetyInputGuardrail())

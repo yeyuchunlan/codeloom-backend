@@ -12,7 +12,7 @@ import java.util.Set;
 
 /**
  * 项目文件扫描器：目录按名称剪枝的递归遍历（Hutool loopFiles 的过滤只作用于文件，不剪枝目录）。
- * 忽略规则的唯一实现，readDir 工具与文件浏览接口共用。
+ * 忽略规则的唯一实现，listFiles/searchFiles 工具与文件浏览接口共用。
  */
 public final class ProjectFileScanner {
 

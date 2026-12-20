@@ -57,9 +57,9 @@ public class MemoryProperties {
     private int keepEvents = 3000;
 
     /**
-     * 工具结果写库前的截断长度。
+     * 工具结果写库前的截断长度（工具返回值上界约 16k，留一倍余量）。
      */
-    private int toolResultMaxChars = 131072;
+    private int toolResultMaxChars = 32768;
 
     /**
      * 是否启用工具结果微压缩（P1，不调模型）。
@@ -77,9 +77,10 @@ public class MemoryProperties {
     private int microCompactMinChars = 300;
 
     /**
-     * 参与微压缩的工具白名单（结果可从磁盘重读的工具）。
+     * 参与微压缩的工具白名单（结果可从磁盘重读或可重新调用获取的工具；readDir/searchPhotos 为旧名，兼容历史记忆）
      */
-    private List<String> microCompactTools = new ArrayList<>(List.of("readFile", "readDir", "searchPhotos"));
+    private List<String> microCompactTools = new ArrayList<>(List.of(
+            "readFile", "listFiles", "searchFiles", "searchImages", "readUrl", "readDir", "searchPhotos"));
 
     /**
      * 是否启用摘要压缩（P2，调模型）。

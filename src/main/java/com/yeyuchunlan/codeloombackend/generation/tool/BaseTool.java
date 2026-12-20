@@ -23,15 +23,6 @@ public abstract class BaseTool {
     public abstract String getDisplayName();
 
     /**
-     * 生成工具请求时的返回值（显示给用户）
-     *
-     * @return 工具请求显示内容
-     */
-    public String generateToolRequestResponse() {
-        return String.format("\n\n[选择工具] %s\n\n", getDisplayName());
-    }
-
-    /**
      * 生成工具执行结果格式（保存到数据库）
      *
      * @param arguments 工具执行参数

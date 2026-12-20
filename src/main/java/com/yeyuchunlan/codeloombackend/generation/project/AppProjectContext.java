@@ -85,6 +85,17 @@ public final class AppProjectContext {
         return codeGenType != CodeGenTypeEnum.VUE_PROJECT;
     }
 
+    /**
+     * 当前应用类型允许写入的文件清单（写工具拒绝时的提示文案）
+     */
+    public String allowedWriteFiles() {
+        return switch (codeGenType) {
+            case HTML -> "index.html";
+            case MULTI_FILE -> "index.html、style.css、script.js";
+            case VUE_PROJECT -> "任意项目内相对路径";
+        };
+    }
+
     private String normalizePath(String relativeFilePath) {
         String normalizedPath = relativeFilePath.replace('\\', '/');
         while (normalizedPath.startsWith("./")) {

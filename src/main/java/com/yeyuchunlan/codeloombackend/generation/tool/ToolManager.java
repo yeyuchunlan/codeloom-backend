@@ -1,12 +1,15 @@
 package com.yeyuchunlan.codeloombackend.generation.tool;
 
+import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 工具管理器
@@ -15,6 +18,17 @@ import java.util.Map;
 @Slf4j
 @Component
 public class ToolManager {
+
+    /**
+     * 通用工具：所有生成类型注入
+     */
+    private static final Set<String> COMMON_TOOLS = Set.of(
+            "readFile", "writeFile", "editFile", "searchImages", "searchWeb", "readUrl");
+
+    /**
+     * Vue 专属工具：HTML/MULTI 可写文件固定，列目录/搜内容/删文件对它们没有实际价值
+     */
+    private static final Set<String> VUE_TOOLS = Set.of("listFiles", "searchFiles", "deleteFile");
 
     /**
      * 工具名称到工具实例的映射
@@ -50,12 +64,13 @@ public class ToolManager {
     }
 
     /**
-     * 获取已注册的工具集合
-     *
-     * @return 工具实例集合
+     * 按生成类型获取注入的工具集合：通用 6 个，Vue 另加 listFiles/searchFiles/deleteFile
      */
-    public BaseTool[] getAllTools() {
-        return tools;
+    public BaseTool[] getToolsFor(CodeGenTypeEnum type) {
+        return Arrays.stream(tools)
+                .filter(tool -> COMMON_TOOLS.contains(tool.getToolName())
+                        || (type == CodeGenTypeEnum.VUE_PROJECT && VUE_TOOLS.contains(tool.getToolName())))
+                .toArray(BaseTool[]::new);
     }
 }
 

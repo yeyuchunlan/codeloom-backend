@@ -14,7 +14,7 @@ import com.yeyuchunlan.codeloombackend.generation.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.generation.tool.BaseTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.FileDeleteTool;
-import com.yeyuchunlan.codeloombackend.generation.tool.FileModifyTool;
+import com.yeyuchunlan.codeloombackend.generation.tool.EditFileTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.FileWriteTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.ToolManager;
 import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
@@ -198,7 +198,7 @@ public class JsonMessageStreamHandler {
                 JSONObject arguments = parseArguments(toolExecutedMessage.getArguments());
                 BaseTool tool = toolManager.getTool(toolName);
                 // 写文件、改文件、删文件都意味着项目代码发生变化
-                if (tool instanceof FileWriteTool || tool instanceof FileModifyTool || tool instanceof FileDeleteTool) {
+                if (tool instanceof FileWriteTool || tool instanceof EditFileTool || tool instanceof FileDeleteTool) {
                     codeChanged.set(true);
                 }
                 ToolAction action = resolveAction(toolName, arguments);
@@ -250,7 +250,7 @@ public class JsonMessageStreamHandler {
                 long size = content == null ? 0 : content.getBytes(StandardCharsets.UTF_8).length;
                 return new ToolAction("write", path, size, String.format("写入文件 %s（%s）", path, formatSize(size)));
             }
-            case "modifyFile" -> {
+            case "editFile" -> {
                 return StrUtil.isBlank(path) ? fallback(toolName)
                         : new ToolAction("modify", path, null, "修改文件 " + path);
             }
@@ -262,24 +262,24 @@ public class JsonMessageStreamHandler {
                 return StrUtil.isBlank(path) ? fallback(toolName)
                         : new ToolAction("read", path, null, "读取文件 " + path);
             }
-            case "readDir" -> {
+            case "listFiles" -> {
                 String dir = arguments == null ? null : arguments.getStr("relativeDirPath");
                 if (StrUtil.isBlank(dir)) {
                     dir = ".";
                 }
-                return new ToolAction("list", dir, null, "读取目录 " + dir);
+                return new ToolAction("list", dir, null, "列出文件 " + dir);
             }
-            case "searchPhotos" -> {
+            case "searchFiles" -> {
+                return new ToolAction("search", null, null, "搜索文件内容 " + arg(arguments, "pattern"));
+            }
+            case "searchImages" -> {
                 return new ToolAction("image", null, null, "搜索图片 " + arg(arguments, "query"));
-            }
-            case "searchIllustrations" -> {
-                return new ToolAction("illustration", null, null, "搜索插画 " + arg(arguments, "term"));
-            }
-            case "generateLogo" -> {
-                return new ToolAction("logo", null, null, "生成LOGO " + arg(arguments, "prompt"));
             }
             case "searchWeb" -> {
                 return new ToolAction("search", null, null, "联网搜索 " + arg(arguments, "query"));
+            }
+            case "readUrl" -> {
+                return new ToolAction("fetch", null, null, "阅读网页 " + arg(arguments, "url"));
             }
             default -> {
                 return fallback(toolName);

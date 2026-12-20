@@ -21,4 +21,9 @@ public class ImageResult {
      * 图片远程地址
      */
     private String url;
+
+    /**
+     * 方向：landscape / portrait / unknown（图源无宽高时）
+     */
+    private String orientation;
 }

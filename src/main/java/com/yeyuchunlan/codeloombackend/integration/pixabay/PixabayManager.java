@@ -78,7 +78,7 @@ public class PixabayManager {
             JSONObject item = hits.getJSONObject(i);
             // largeImageURL 最大边 1280，兼顾网站显示清晰度与转存体积
             String imageUrl = StrUtil.blankToDefault(item.getStr("largeImageURL"), item.getStr("webformatURL"));
-            photos.add(new ImageResult(item.getStr("tags"), imageUrl));
+            photos.add(new ImageResult(item.getStr("tags"), imageUrl, "unknown"));
         }
         return photos;
     }

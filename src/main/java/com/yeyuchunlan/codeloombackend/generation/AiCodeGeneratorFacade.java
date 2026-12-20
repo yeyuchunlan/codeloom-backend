@@ -64,8 +64,8 @@ public class AiCodeGeneratorFacade {
         // 根据 appId 获取对应的 AI 服务实例
         AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId,codeGenTypeEnum);
         String memoryId = AppProjectContext.of(appId, codeGenTypeEnum).memoryId();
-        // 搜图/插画限额按轮重置：跟进修改轮不应被上一轮的备图计数拦截
-        toolSessionGuard.resetImageSearch(memoryId);
+        // 付费工具限额按轮重置：跟进修改轮不应被上一轮的备图/查资料计数拦截
+        toolSessionGuard.resetRoundCounters(memoryId);
         return switch (codeGenTypeEnum) {
             case HTML -> processTokenStream(aiCodeGeneratorService.generateHtmlCodeStream(memoryId, userMessage), turnId);
             case MULTI_FILE ->

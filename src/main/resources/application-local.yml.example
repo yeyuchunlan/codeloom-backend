@@ -24,7 +24,7 @@ langchain4j:
     reasoning-streaming-chat-model:
       base-url: https://api.deepseek.com
       api-key: your-deepseek-api-key
-      model-name: deepseek-v4-pro
+      model-name: deepseek-flash
       # 输出上限：Vue 工程文件多、high 强度思考链长（实测 14 文件约 6K 代码 + 9K 思考）
       max-tokens: 131072
       reasoning-effort: high
@@ -103,8 +103,3 @@ tencent:
     secret-id: your-tencent-secret-id
     secret-key: your-tencent-secret-key
     enabled: true
-
-# 阿里云百炼生图
-dashscope:
-  api-key: your-dashscope-api-key
-  model: qwen-image-2.0

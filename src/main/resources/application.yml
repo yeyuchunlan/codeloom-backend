@@ -74,15 +74,15 @@ codeloom:
     # 每应用保留的事件条数（物理删除更早的）
     keep-events: 3000
     # 工具结果写库前的截断长度（只影响 DB 与回放副本，不影响模型当轮看到的内容）
-    # 实测 234 条工具结果平均 1240 字符，仅 2 条超过原 32768；调到 131072 后实际几乎不再截断。
-    # 上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 60000 字符切片上限）
-    tool-result-max-chars: 131072
+    # 工具重设计后各工具返回值上界约 16k（readFile），32768 留一倍余量；原 131072 永远碰不到
+    # 上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 16000 字符切片上限）
+    tool-result-max-chars: 32768
     # ---- P1 工具结果微压缩（不调模型）----
-    # 旧 readFile/readDir 结果替换为占位符，保留最近 N 条原文；结果可从磁盘重读，无信息损失
+    # 旧 readFile/listFiles/searchFiles 等结果替换为占位符，保留最近 N 条原文；readDir/searchPhotos 为旧工具名，兼容历史记忆
     micro-compact-enabled: true
     keep-recent-tool-results: 8
     micro-compact-min-chars: 300
-    micro-compact-tools: readFile,readDir,searchPhotos
+    micro-compact-tools: readFile,listFiles,searchFiles,searchImages,readUrl,readDir,searchPhotos
     # ---- P2 摘要压缩（调轻量路由模型）----
     # 估算 token 超过 max-tokens × compact-trigger-ratio 时触发；换模型只改 max-tokens，阈值自动跟随
     # 0.8：窗口 1M 且缓存命中极便宜，压缩会重写前缀导致缓存未命中，故宜晚不宜频

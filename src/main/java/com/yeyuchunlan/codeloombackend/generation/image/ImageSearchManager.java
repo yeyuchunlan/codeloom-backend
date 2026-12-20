@@ -28,9 +28,9 @@ import java.util.Set;
 public class ImageSearchManager {
 
     /**
-     * 腾讯兜底每会话调用上限（付费接口，成本封顶）
+     * 腾讯兜底每轮调用上限（付费接口，成本封顶；按关键词计次，4 次覆盖 3-4 个中文专有名词主体）
      */
-    private static final int MAX_TENCENT_CALLS = 2;
+    private static final int MAX_TENCENT_CALLS = 4;
 
     /**
      * 候选原图长边下限，过滤缩略图/截图类小图（宽高未知的 Pixabay 项跳过）
@@ -103,9 +103,19 @@ public class ImageSearchManager {
             }
             String description = rerank != null ? rerank.descriptions().get(index) : null;
             String title = StrUtil.blankToDefault(description, briefTitle(candidate.getTitle()));
-            results.add(new ImageResult(title, cosUrl));
+            results.add(new ImageResult(title, cosUrl, orientation(candidate)));
         }
         return results;
+    }
+
+    /**
+     * 腾讯候选带宽高；Pixabay 转换时宽高为 0，方向未知
+     */
+    private String orientation(ImageCandidate candidate) {
+        if (candidate.getWidth() <= 0 || candidate.getHeight() <= 0) {
+            return "unknown";
+        }
+        return candidate.getWidth() >= candidate.getHeight() ? "landscape" : "portrait";
     }
 
     /**
@@ -142,8 +152,8 @@ public class ImageSearchManager {
         if (!tencentImageSearchConfig.isEnabled()) {
             return new ArrayList<>();
         }
-        if (toolSessionGuard.recordCall(memoryId, "searchPhotos:tencent") > MAX_TENCENT_CALLS) {
-            log.warn("腾讯搜图兜底达到会话上限: {}", memoryId);
+        if (toolSessionGuard.recordCall(memoryId, "searchImages:tencent") > MAX_TENCENT_CALLS) {
+            log.warn("腾讯搜图兜底达到每轮上限: {}", memoryId);
             return new ArrayList<>();
         }
         try {

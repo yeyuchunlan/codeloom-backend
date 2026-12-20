@@ -12,7 +12,7 @@ CodeLoom 是一个 AI 应用生成平台。用户通过与 AI 多轮对话，生
 - LangChain4j + DeepSeek（流式对话、推理、路由三类模型）
 - Knife4j / OpenAPI 3（接口文档）
 - 腾讯云 COS（应用封面、用户头像）
-- Pixabay、阿里云百炼（图片搜索与生图）
+- Pixabay、腾讯文搜图、unDraw（图片搜索）；DeepSeek Search/Fetch（联网搜索与网页阅读）
 
 ## 目录结构
 
@@ -91,7 +91,7 @@ mvnw.cmd spring-boot:run
 | `deepseek.search.api-key` | DeepSeek 联网搜索（按成功请求计费） | 使用搜索工具时必需 |
 | `cos.client.host/secretId/secretKey/region/bucket` | 腾讯云 COS，用于封面、头像上传与清理 | 使用上传功能时必需 |
 | `pixabay.api-key` | Pixabay 图片搜索 | 使用图片搜索时必需 |
-| `dashscope.api-key` | 阿里云百炼生图 | 使用生图时必需 |
+| `langchain4j.open-ai.vision-chat-model.api-key` | 阿里云百炼视觉理解（搜图视觉重排） | 使用图片搜索时必需 |
 
 会话记忆窗口、上传大小、构建并发、部署域名前缀、清理任务等业务参数集中在 `codeloom.*` 下，可按需调整。
 

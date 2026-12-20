@@ -90,7 +90,7 @@ public class UndrawManager {
         List<ImageResult> illustrations = new ArrayList<>();
         for (int i = 0; i < Math.min(results.size(), count); i++) {
             JSONObject item = results.getJSONObject(i);
-            illustrations.add(new ImageResult(item.getStr("title"), item.getStr("media")));
+            illustrations.add(new ImageResult(item.getStr("title"), item.getStr("media"), "unknown"));
         }
         return illustrations;
     }

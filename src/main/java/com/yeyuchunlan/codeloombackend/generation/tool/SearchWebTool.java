@@ -23,9 +23,9 @@ import java.util.List;
 public class SearchWebTool extends BaseTool {
 
     /**
-     * 单次生成内最多调用次数，资料查询通常 1~2 次足够，同时控制搜索费用
+     * 单轮对话内最多调用次数，覆盖 5-6 个实体的资料查询，同时控制搜索费用
      */
-    private static final int MAX_CALLS = 4;
+    private static final int MAX_CALLS = 6;
 
     /**
      * 连续失败达到该次数后强制停止搜索
@@ -44,7 +44,7 @@ public class SearchWebTool extends BaseTool {
     @Resource
     private ToolSessionGuard toolSessionGuard;
 
-    @Tool("联网搜索公开资料。当网站主题涉及具体的人物、游戏角色、影视动漫作品、品牌、时事等你可能不了解或已过时的信息时，先调用本工具查询真实资料，避免编造")
+    @Tool("联网搜索公开资料。当网站主题涉及具体的人物、游戏角色、影视动漫作品、品牌、时事等你可能不了解或已过时的信息时，先调用本工具查询真实资料，避免编造；摘要不够用 readUrl 读原文，找图片用 searchImages")
     public String searchWeb(
             @P("搜索关键词，用简洁中文描述要查询的事物，例如：鸣潮 弗洛洛 角色介绍") String query,
             @ToolMemoryId String memoryId
@@ -65,11 +65,12 @@ public class SearchWebTool extends BaseTool {
         }
         JSONArray array = JSONUtil.createArray();
         for (WebSearchResult item : results) {
+            String summary = item.getSummary();
             array.add(JSONUtil.createObj()
                     .set("title", item.getTitle())
                     .set("url", item.getUrl())
                     .set("date", item.getDate())
-                    .set("summary", item.getSummary()));
+                    .set("summary", summary != null && summary.length() > 300 ? summary.substring(0, 300) + "…" : summary));
         }
         toolSessionGuard.recordSuccess(memoryId, getToolName());
         return array.toString();

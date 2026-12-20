@@ -8,9 +8,9 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 图片工具会话护栏
- * 统计同一应用单轮对话内的工具调用次数与连续失败次数，防止外部图片服务故障时模型无限重试；
- * 搜图/插画计数每轮开始由 resetImageSearch 重置，10 分钟空闲过期仅作兜底
+ * 工具会话护栏
+ * 统计同一应用单轮对话内的工具调用次数与连续失败次数，防止外部服务故障时模型无限重试；
+ * 付费工具计数每轮开始由 resetRoundCounters 重置，10 分钟空闲过期仅作兜底
  */
 @Component
 public class ToolSessionGuard {
@@ -56,11 +56,11 @@ public class ToolSessionGuard {
     }
 
     /**
-     * 轮首重置搜图与插画计数，使同应用的跟进修改轮能正常重新备图；
-     * generateLogo 不在重置列表：其「每站一次」是防重复扣费的终身语义
+     * 轮首重置付费工具计数，使同应用的跟进修改轮能正常重新备图/查资料；
+     * 10 分钟空闲过期仅作兜底
      */
-    public void resetImageSearch(String memoryId) {
-        for (String toolName : new String[]{"searchPhotos", "searchPhotos:tencent", "searchIllustrations"}) {
+    public void resetRoundCounters(String memoryId) {
+        for (String toolName : new String[]{"searchImages", "searchImages:tencent", "searchWeb", "readUrl"}) {
             callCounters.invalidate(buildKey(memoryId, toolName));
             failureCounters.invalidate(buildKey(memoryId, toolName));
         }

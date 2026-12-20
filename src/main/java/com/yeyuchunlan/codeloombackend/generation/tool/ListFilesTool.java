@@ -13,17 +13,23 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
- * 文件目录读取工具（目录按名称剪枝，遍历由共享扫描器实现）
+ * 文件列表工具（目录按名称剪枝，遍历由共享扫描器实现）
  */
 @Slf4j
 @Component
-public class FileDirReadTool extends BaseTool {
+public class ListFilesTool extends BaseTool {
 
-    @Tool("递归列出指定目录下所有文件的相对路径，每行一个")
-    public String readDir(
-            @P("目录的相对路径，为空则读取整个项目结构")
+    /**
+     * 单次返回的最大文件条数
+     */
+    private static final int MAX_ENTRIES = 200;
+
+    @Tool("递归列出指定目录下所有文件的相对路径，每行一个；不知道文件在哪时用本工具，知道关键词找内容用 searchFiles")
+    public String listFiles(
+            @P("目录的相对路径，为空则列出整个项目结构")
             String relativeDirPath,
             @ToolMemoryId String memoryId
     ) {
@@ -34,11 +40,15 @@ public class FileDirReadTool extends BaseTool {
             if (!targetDir.exists() || !targetDir.isDirectory()) {
                 return "错误：目录不存在或不是目录 - " + relativeDirPath;
             }
-            StringBuilder structure = new StringBuilder();
-            structure.append("项目文件列表:\n");
-            Path rootPath = targetDir.toPath();
-            for (Path file : ProjectFileScanner.listFiles(rootPath)) {
-                structure.append(rootPath.relativize(file).toString().replace('\\', '/')).append('\n');
+            List<Path> files = ProjectFileScanner.listFiles(path);
+            StringBuilder structure = new StringBuilder("项目文件列表:\n");
+            int count = Math.min(files.size(), MAX_ENTRIES);
+            for (int i = 0; i < count; i++) {
+                structure.append(path.relativize(files.get(i)).toString().replace('\\', '/')).append('\n');
+            }
+            if (files.size() > MAX_ENTRIES) {
+                structure.append("[共 ").append(files.size()).append(" 个文件，仅显示前 ").append(MAX_ENTRIES)
+                        .append(" 个；请缩小目录范围，或用 searchFiles 按内容定位]");
             }
             return structure.toString();
         } catch (Exception e) {
@@ -50,12 +60,12 @@ public class FileDirReadTool extends BaseTool {
 
     @Override
     public String getToolName() {
-        return "readDir";
+        return "listFiles";
     }
 
     @Override
     public String getDisplayName() {
-        return "读取目录";
+        return "列出文件";
     }
 
     @Override
