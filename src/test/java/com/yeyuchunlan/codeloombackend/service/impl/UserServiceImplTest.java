@@ -14,6 +14,7 @@ import com.yeyuchunlan.codeloombackend.model.dto.user.UserSelfUpdateRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
+import com.yeyuchunlan.codeloombackend.model.vo.UserStatsVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,8 +34,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -562,5 +561,38 @@ class UserServiceImplTest {
         verify(appService).removeById(11L);
         verify(appService).removeById(12L);
         verify(mapper).deleteById(5L);
+    }
+
+    @Test
+    void fillAdminUserStats_空列表直接返回() {
+        service.fillAdminUserStats(null);
+        service.fillAdminUserStats(List.of());
+        verify(mapper, never()).selectUserAppCounts(any());
+    }
+
+    @Test
+    void fillAdminUserStats_按页批量填充_无应用用户补0() {
+        UserVO withApps = new UserVO();
+        withApps.setId(1L);
+        UserVO noApps = new UserVO();
+        noApps.setId(2L);
+        UserStatsVO appCount = new UserStatsVO();
+        appCount.setUserId(1L);
+        appCount.setAppCount(3L);
+        UserStatsVO turnStats = new UserStatsVO();
+        turnStats.setUserId(1L);
+        turnStats.setTurnCount(8L);
+        turnStats.setLastActiveTime(java.time.LocalDateTime.of(2026, 12, 21, 10, 0));
+        when(mapper.selectUserAppCounts(any())).thenReturn(List.of(appCount));
+        when(mapper.selectUserTurnStats(any())).thenReturn(List.of(turnStats));
+
+        service.fillAdminUserStats(List.of(withApps, noApps));
+
+        assertThat(withApps.getAppCount()).isEqualTo(3L);
+        assertThat(withApps.getTurnCount()).isEqualTo(8L);
+        assertThat(withApps.getLastActiveTime()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 21, 10, 0));
+        assertThat(noApps.getAppCount()).isZero();
+        assertThat(noApps.getTurnCount()).isZero();
+        assertThat(noApps.getLastActiveTime()).isNull();
     }
 }

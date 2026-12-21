@@ -125,4 +125,11 @@ public interface UserService extends IService<User> {
      * @return 头像访问 URL
      */
     String uploadAvatar(MultipartFile file, User loginUser);
+
+    /**
+     * 填充管理端用户列表的聚合字段（应用数、轮次数、最近活跃时间）。
+     *
+     * @param userVOList 用户视图列表
+     */
+    void fillAdminUserStats(List<UserVO> userVOList);
 }

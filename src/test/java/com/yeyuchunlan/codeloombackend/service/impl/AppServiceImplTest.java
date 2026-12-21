@@ -1,7 +1,6 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
 import cn.hutool.core.io.FileUtil;
-import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.constant.AppConstant;
 import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
@@ -10,12 +9,15 @@ import com.yeyuchunlan.codeloombackend.generation.factory.AiCodeGenTypeRoutingSe
 import com.yeyuchunlan.codeloombackend.generation.project.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.generation.session.AppGenerationRegistry;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.dto.app.AppAddRequest;
 import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.vo.AppStatsVO;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
 import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
@@ -71,6 +73,8 @@ class AppServiceImplTest {
     private AppGenerationRegistry registry;
     private CacheManager cacheManager;
     private AppMapper mapper;
+    private ChatHistoryMapper chatHistoryMapper;
+    private ChatEventLogMapper chatEventLogMapper;
 
     @BeforeEach
     void setUp() {
@@ -86,6 +90,8 @@ class AppServiceImplTest {
         registry = mock(AppGenerationRegistry.class);
         cacheManager = mock(CacheManager.class);
         mapper = mock(AppMapper.class);
+        chatHistoryMapper = mock(ChatHistoryMapper.class);
+        chatEventLogMapper = mock(ChatEventLogMapper.class);
         when(routingFactory.createAiCodeGenTypeRoutingService()).thenReturn(routingService);
 
         ReflectionTestUtils.setField(service, "userService", userService);
@@ -98,6 +104,8 @@ class AppServiceImplTest {
         ReflectionTestUtils.setField(service, "appGenerationRegistry", registry);
         ReflectionTestUtils.setField(service, "cacheManager", cacheManager);
         ReflectionTestUtils.setField(service, "mapper", mapper);
+        ReflectionTestUtils.setField(service, "chatHistoryMapper", chatHistoryMapper);
+        ReflectionTestUtils.setField(service, "chatEventLogMapper", chatEventLogMapper);
         ReflectionTestUtils.setField(service, "deployHost", "https://deploy.example.com");
     }
 
@@ -499,5 +507,57 @@ class AppServiceImplTest {
 
         assertThat(result).isTrue();
         verify(appChatService).releaseAppLock(APP_ID);
+    }
+
+    @Test
+    void fillAdminAppStats_批量填充_无数据应用补0() {
+        AppVO withStats = new AppVO();
+        withStats.setId(1L);
+        AppVO noStats = new AppVO();
+        noStats.setId(2L);
+        AppStatsVO turnStat = new AppStatsVO();
+        turnStat.setAppId(1L);
+        turnStat.setTurnCount(5L);
+        turnStat.setLastGenTime(java.time.LocalDateTime.of(2026, 12, 21, 9, 0));
+        AppStatsVO errorStat = new AppStatsVO();
+        errorStat.setAppId(1L);
+        errorStat.setErrorCount(2L);
+        when(chatHistoryMapper.selectAppTurnStats(any())).thenReturn(List.of(turnStat));
+        when(chatEventLogMapper.selectAppErrorCounts(any())).thenReturn(List.of(errorStat));
+
+        service.fillAdminAppStats(List.of(withStats, noStats));
+
+        assertThat(withStats.getTurnCount()).isEqualTo(5L);
+        assertThat(withStats.getLastGenTime()).isEqualTo(java.time.LocalDateTime.of(2026, 12, 21, 9, 0));
+        assertThat(withStats.getErrorCount()).isEqualTo(2L);
+        assertThat(noStats.getTurnCount()).isZero();
+        assertThat(noStats.getErrorCount()).isZero();
+        assertThat(noStats.getLastGenTime()).isNull();
+    }
+
+    @Test
+    void fillMyAppStats_填充轮次最近生成与状态_无事件为null() {
+        AppVO withStats = new AppVO();
+        withStats.setId(1L);
+        AppVO noStats = new AppVO();
+        noStats.setId(2L);
+        AppStatsVO turnStat = new AppStatsVO();
+        turnStat.setAppId(1L);
+        turnStat.setTurnCount(4L);
+        turnStat.setLastGenTime(java.time.LocalDateTime.of(2026, 12, 21, 9, 0));
+        AppStatsVO statusStat = new AppStatsVO();
+        statusStat.setAppId(1L);
+        statusStat.setStatus("failed");
+        when(chatHistoryMapper.selectAppTurnStats(any())).thenReturn(List.of(turnStat));
+        when(chatEventLogMapper.selectLatestTurnStatus(any())).thenReturn(List.of(statusStat));
+
+        service.fillMyAppStats(List.of(withStats, noStats));
+
+        assertThat(withStats.getTurnCount()).isEqualTo(4L);
+        assertThat(withStats.getLastGenTime()).isNotNull();
+        assertThat(withStats.getLastTurnStatus()).isEqualTo("failed");
+        assertThat(withStats.getErrorCount()).isNull();
+        assertThat(noStats.getTurnCount()).isZero();
+        assertThat(noStats.getLastTurnStatus()).isNull();
     }
 }

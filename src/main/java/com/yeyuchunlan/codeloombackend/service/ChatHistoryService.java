@@ -6,7 +6,9 @@ import com.mybatisflex.core.service.IService;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryAdminVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
+import com.yeyuchunlan.codeloombackend.model.vo.MyTurnVO;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -87,4 +89,30 @@ public interface ChatHistoryService extends IService<ChatHistory> {
      * @return 对话历史视图对象列表
      */
     List<ChatHistoryVO> getChatHistoryVOList(List<ChatHistory> chatHistoryList);
+
+    /**
+     * 管理端分页查询对话历史（仅预览短列，并填充应用名与用户昵称）。
+     *
+     * @param chatHistoryQueryRequest 查询条件
+     * @return 对话历史管理端分页
+     */
+    Page<ChatHistoryAdminVO> listAdminChatHistoryPage(ChatHistoryQueryRequest chatHistoryQueryRequest);
+
+    /**
+     * 管理端获取单条对话历史全文。
+     *
+     * @param id 对话消息 ID
+     * @return 完整对话历史视图对象
+     */
+    ChatHistoryVO getAdminChatHistory(Long id);
+
+    /**
+     * 获取当前用户的生成历史（跨应用 user 消息，游标分页）。
+     *
+     * @param loginUser      当前登录用户
+     * @param pageSize       页面大小（1~50）
+     * @param lastCreateTime 游标：最后一条记录的创建时间
+     * @return 生成历史分页（totalRow 恒为 0）
+     */
+    Page<MyTurnVO> listMyTurns(User loginUser, int pageSize, LocalDateTime lastCreateTime);
 }

@@ -46,6 +46,16 @@ public class ChatHistoryQueryRequest extends PageRequest implements Serializable
      */
     private LocalDateTime lastCreateTime;
 
+    /**
+     * 创建时间起始（含）
+     */
+    private LocalDateTime startTime;
+
+    /**
+     * 创建时间结束（含）
+     */
+    private LocalDateTime endTime;
+
     @Serial
     private static final long serialVersionUID = 1L;
 }

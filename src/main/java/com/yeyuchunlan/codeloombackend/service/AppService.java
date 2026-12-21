@@ -67,4 +67,18 @@ public interface AppService extends IService<App> {
      * @param appUrl 应用 URL
      */
     void generateAppScreenshotAsync(Long appId, String appUrl);
+
+    /**
+     * 填充管理端应用列表的聚合字段（轮次数、近期失败数、最近生成时间）。
+     *
+     * @param appVOList 应用视图列表
+     */
+    void fillAdminAppStats(List<AppVO> appVOList);
+
+    /**
+     * 填充我的应用列表的聚合字段（轮次数、最近生成时间、最近生成状态）。
+     *
+     * @param appVOList 应用视图列表
+     */
+    void fillMyAppStats(List<AppVO> appVOList);
 }

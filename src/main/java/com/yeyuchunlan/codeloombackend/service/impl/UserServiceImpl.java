@@ -21,6 +21,7 @@ import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.UserRoleEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.LoginUserVO;
+import com.yeyuchunlan.codeloombackend.model.vo.UserStatsVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
@@ -37,7 +38,10 @@ import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -273,13 +277,52 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
         String userRole = userQueryRequest.getUserRole();
         String sortField = userQueryRequest.getSortField();
         String sortOrder = userQueryRequest.getSortOrder();
-        return QueryWrapper.create()
+        LocalDateTime startTime = userQueryRequest.getStartTime();
+        LocalDateTime endTime = userQueryRequest.getEndTime();
+        QueryWrapper queryWrapper = QueryWrapper.create()
                 .eq("id", id)
                 .eq("userRole", userRole)
                 .like("userAccount", userAccount)
                 .like("userName", userName)
-                .like("userProfile", userProfile)
-                .orderBy(sortField, "ascend".equals(sortOrder));
+                .like("userProfile", userProfile);
+        if (startTime != null) {
+            queryWrapper.ge("createTime", startTime);
+        }
+        if (endTime != null) {
+            queryWrapper.le("createTime", endTime);
+        }
+        return queryWrapper.orderBy(sortField, "ascend".equals(sortOrder));
+    }
+
+    @Override
+    public void fillAdminUserStats(List<UserVO> userVOList) {
+        if (CollUtil.isEmpty(userVOList)) {
+            return;
+        }
+        Set<Long> userIds = userVOList.stream()
+                .map(UserVO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (userIds.isEmpty()) {
+            return;
+        }
+        Map<Long, UserStatsVO> appCountMap = new HashMap<>();
+        List<UserStatsVO> appCounts = this.getMapper().selectUserAppCounts(userIds);
+        if (appCounts != null) {
+            appCounts.forEach(item -> appCountMap.put(item.getUserId(), item));
+        }
+        Map<Long, UserStatsVO> turnStatsMap = new HashMap<>();
+        List<UserStatsVO> turnStats = this.getMapper().selectUserTurnStats(userIds);
+        if (turnStats != null) {
+            turnStats.forEach(item -> turnStatsMap.put(item.getUserId(), item));
+        }
+        for (UserVO userVO : userVOList) {
+            UserStatsVO appCount = appCountMap.get(userVO.getId());
+            UserStatsVO turnStat = turnStatsMap.get(userVO.getId());
+            userVO.setAppCount(appCount == null || appCount.getAppCount() == null ? 0L : appCount.getAppCount());
+            userVO.setTurnCount(turnStat == null || turnStat.getTurnCount() == null ? 0L : turnStat.getTurnCount());
+            userVO.setLastActiveTime(turnStat == null ? null : turnStat.getLastActiveTime());
+        }
     }
 
     @Override

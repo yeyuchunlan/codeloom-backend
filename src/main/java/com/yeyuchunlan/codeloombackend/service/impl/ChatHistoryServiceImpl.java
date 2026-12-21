@@ -7,6 +7,7 @@ import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.yeyuchunlan.codeloombackend.constant.UserConstant;
+import com.yeyuchunlan.codeloombackend.exception.BusinessException;
 import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
@@ -15,16 +16,23 @@ import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryAdminVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
+import com.yeyuchunlan.codeloombackend.model.vo.MyTurnVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -38,6 +46,9 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
     @Resource
     @Lazy
     private AppService appService;
+
+    @Resource
+    private UserService userService;
 
     @Override
     public boolean addChatMessage(Long appId, String message, String messageType, Long userId) {
@@ -84,6 +95,8 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         Long appId = chatHistoryQueryRequest.getAppId();
         Long userId = chatHistoryQueryRequest.getUserId();
         LocalDateTime lastCreateTime = chatHistoryQueryRequest.getLastCreateTime();
+        LocalDateTime startTime = chatHistoryQueryRequest.getStartTime();
+        LocalDateTime endTime = chatHistoryQueryRequest.getEndTime();
         String sortField = chatHistoryQueryRequest.getSortField();
         String sortOrder = chatHistoryQueryRequest.getSortOrder();
         queryWrapper.eq("id", id)
@@ -94,6 +107,12 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         // 游标只使用 createTime
         if (lastCreateTime != null) {
             queryWrapper.lt("createTime", lastCreateTime);
+        }
+        if (startTime != null) {
+            queryWrapper.ge("createTime", startTime);
+        }
+        if (endTime != null) {
+            queryWrapper.le("createTime", endTime);
         }
         if (StrUtil.isNotBlank(sortField)) {
             queryWrapper.orderBy(sortField, "ascend".equals(sortOrder));
@@ -141,5 +160,102 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         return chatHistoryList.stream()
                 .map(this::getChatHistoryVO)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public Page<ChatHistoryAdminVO> listAdminChatHistoryPage(ChatHistoryQueryRequest chatHistoryQueryRequest) {
+        if (chatHistoryQueryRequest == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
+        }
+        chatHistoryQueryRequest.setMessage(StrUtil.trimToNull(chatHistoryQueryRequest.getMessage()));
+        ThrowUtils.throwIf(StrUtil.isNotBlank(chatHistoryQueryRequest.getMessage())
+                        && chatHistoryQueryRequest.getAppId() == null
+                        && chatHistoryQueryRequest.getStartTime() == null,
+                ErrorCode.PARAMS_ERROR, "搜索消息内容需指定应用或时间范围");
+        long pageNum = chatHistoryQueryRequest.getPageNum();
+        long pageSize = chatHistoryQueryRequest.getPageSize();
+        String sortField = chatHistoryQueryRequest.getSortField();
+        String sortDirection;
+        if (StrUtil.isBlank(sortField)) {
+            sortField = "createTime";
+            sortDirection = "DESC";
+        } else {
+            sortDirection = "ascend".equals(chatHistoryQueryRequest.getSortOrder()) ? "ASC" : "DESC";
+        }
+        long total = this.getMapper().countAdminHistory(chatHistoryQueryRequest);
+        if (total == 0) {
+            return new Page<>(List.of(), pageNum, pageSize, 0);
+        }
+        long offset = (pageNum - 1) * pageSize;
+        List<ChatHistoryAdminVO> records = this.getMapper().selectAdminHistoryPage(
+                chatHistoryQueryRequest, sortField, sortDirection, offset, pageSize);
+        fillAdminHistoryNames(records);
+        return new Page<>(records, pageNum, pageSize, total);
+    }
+
+    @Override
+    public ChatHistoryVO getAdminChatHistory(Long id) {
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR, "消息ID无效");
+        ChatHistory chatHistory = this.getById(id);
+        ThrowUtils.throwIf(chatHistory == null, ErrorCode.NOT_FOUND_ERROR, "消息不存在");
+        return getChatHistoryVO(chatHistory);
+    }
+
+    @Override
+    public Page<MyTurnVO> listMyTurns(User loginUser, int pageSize, LocalDateTime lastCreateTime) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(pageSize <= 0 || pageSize > 50, ErrorCode.PARAMS_ERROR, "页面大小必须在1-50之间");
+        List<Long> appIds = appService.list(QueryWrapper.create()
+                        .select("id")
+                        .eq("userId", loginUser.getId()))
+                .stream()
+                .map(App::getId)
+                .collect(Collectors.toList());
+        if (appIds.isEmpty()) {
+            return new Page<>(List.of(), 1, pageSize, 0);
+        }
+        List<MyTurnVO> records = this.getMapper().selectMyTurns(appIds, lastCreateTime, pageSize);
+        if (records == null || records.isEmpty()) {
+            return new Page<>(List.of(), 1, pageSize, 0);
+        }
+        fillMyTurnAppNames(records);
+        return new Page<>(records, 1, pageSize, 0);
+    }
+
+    private void fillAdminHistoryNames(List<ChatHistoryAdminVO> records) {
+        if (CollUtil.isEmpty(records)) {
+            return;
+        }
+        Set<Long> appIds = records.stream()
+                .map(ChatHistoryAdminVO::getAppId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (!appIds.isEmpty()) {
+            Map<Long, String> appNames = new HashMap<>();
+            appService.listByIds(appIds).forEach(app -> appNames.put(app.getId(), app.getAppName()));
+            records.forEach(record -> record.setAppName(appNames.get(record.getAppId())));
+        }
+        Set<Long> userIds = records.stream()
+                .map(ChatHistoryAdminVO::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (!userIds.isEmpty()) {
+            Map<Long, String> userNames = new HashMap<>();
+            userService.listByIds(userIds).forEach(user -> userNames.put(user.getId(), user.getUserName()));
+            records.forEach(record -> record.setUserName(userNames.get(record.getUserId())));
+        }
+    }
+
+    private void fillMyTurnAppNames(List<MyTurnVO> records) {
+        Set<Long> appIds = records.stream()
+                .map(MyTurnVO::getAppId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (appIds.isEmpty()) {
+            return;
+        }
+        Map<Long, String> appNames = new HashMap<>();
+        appService.listByIds(appIds).forEach(app -> appNames.put(app.getId(), app.getAppName()));
+        records.forEach(record -> record.setAppName(appNames.get(record.getAppId())));
     }
 }

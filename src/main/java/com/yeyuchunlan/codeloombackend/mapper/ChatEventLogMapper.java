@@ -2,12 +2,14 @@ package com.yeyuchunlan.codeloombackend.mapper;
 
 import com.mybatisflex.core.BaseMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.vo.AppStatsVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventAppSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatEventSummaryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnSummaryVO;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -103,4 +105,43 @@ public interface ChatEventLogMapper extends BaseMapper<ChatEventLog> {
             + "ORDER BY seq ASC, id ASC LIMIT 500")
     List<ChatEventSummaryVO> selectTurnEvents(@Param("appId") Long appId,
                                               @Param("turnId") String turnId);
+
+    /**
+     * 批量统计应用的近期失败事件数。
+     */
+    @Select("<script>"
+            + "SELECT appId, COUNT(CASE WHEN eventType = 'ERROR' THEN 1 END) AS errorCount "
+            + "FROM chat_event_log WHERE isDelete = 0 AND appId IN "
+            + "<foreach collection=\"appIds\" item=\"appId\" open=\"(\" separator=\",\" close=\")\">"
+            + "#{appId}"
+            + "</foreach> "
+            + "GROUP BY appId"
+            + "</script>")
+    List<AppStatsVO> selectAppErrorCounts(@Param("appIds") Collection<Long> appIds);
+
+    /**
+     * 批量取应用最近一轮的状态（取每应用最新事件所属轮次推导）。
+     */
+    @Select("<script>"
+            + "SELECT t.appId AS appId, "
+            + "CASE "
+            + "WHEN MAX(CASE WHEN t.eventType = 'ERROR' THEN 1 ELSE 0 END) = 1 THEN 'failed' "
+            + "WHEN MAX(CASE WHEN t.eventType = 'CONTEXT_SUMMARY' THEN 1 ELSE 0 END) = 1 THEN 'summary' "
+            + "WHEN MAX(CASE WHEN t.eventType = 'ASSISTANT_FINAL' THEN 1 ELSE 0 END) = 0 THEN 'stopped' "
+            + "WHEN MAX(CASE WHEN t.eventType = 'ASSISTANT_FINAL' "
+            + "AND t.content LIKE '%（已停止生成）%' THEN 1 ELSE 0 END) = 1 THEN 'stopped' "
+            + "ELSE 'completed' END AS status "
+            + "FROM chat_event_log t "
+            + "JOIN ("
+            + "SELECT e.appId, e.turnId FROM chat_event_log e "
+            + "JOIN (SELECT appId, MAX(id) AS maxId FROM chat_event_log "
+            + "WHERE isDelete = 0 AND appId IN "
+            + "<foreach collection=\"appIds\" item=\"appId\" open=\"(\" separator=\",\" close=\")\">"
+            + "#{appId}"
+            + "</foreach> GROUP BY appId) m ON e.id = m.maxId"
+            + ") lt ON t.appId = lt.appId AND t.turnId = lt.turnId "
+            + "WHERE t.isDelete = 0 "
+            + "GROUP BY t.appId, t.turnId"
+            + "</script>")
+    List<AppStatsVO> selectLatestTurnStatus(@Param("appIds") Collection<Long> appIds);
 }

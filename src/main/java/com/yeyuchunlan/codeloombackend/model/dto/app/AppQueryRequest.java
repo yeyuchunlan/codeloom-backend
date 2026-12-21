@@ -6,6 +6,7 @@ import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
  * 应用查询请求。
@@ -53,6 +54,16 @@ public class AppQueryRequest extends PageRequest implements Serializable {
      * 创建用户 ID
      */
     private Long userId;
+
+    /**
+     * 创建时间起始（含）
+     */
+    private LocalDateTime startTime;
+
+    /**
+     * 创建时间结束（含）
+     */
+    private LocalDateTime endTime;
 
     @Serial
     private static final long serialVersionUID = 1L;

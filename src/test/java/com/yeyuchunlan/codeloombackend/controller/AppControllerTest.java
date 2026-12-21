@@ -193,20 +193,73 @@ class AppControllerTest {
 
     @Test
     void getAppVOById_id非法_抛参数异常_应用不存在_抛未找到() {
-        assertBizError(() -> controller.getAppVOById(0L), ErrorCode.PARAMS_ERROR, "请求参数错误");
+        assertBizError(() -> controller.getAppVOById(0L, request), ErrorCode.PARAMS_ERROR, "请求参数错误");
+        when(userService.getLoginUser(request)).thenReturn(
+                User.builder().id(1L).userRole(UserConstant.DEFAULT_ROLE).build());
         when(appService.getById(5L)).thenReturn(null);
-        assertBizError(() -> controller.getAppVOById(5L), ErrorCode.NOT_FOUND_ERROR, "请求数据不存在");
+        assertBizError(() -> controller.getAppVOById(5L, request), ErrorCode.NOT_FOUND_ERROR, "请求数据不存在");
     }
 
     @Test
-    void getAppVOById_成功_返回VO() {
-        App app = App.builder().id(5L).build();
+    void getAppVOById_未登录_抛未登录() {
+        when(userService.getLoginUser(request))
+                .thenThrow(new BusinessException(ErrorCode.NOT_LOGIN_ERROR));
+
+        assertBizError(() -> controller.getAppVOById(5L, request), ErrorCode.NOT_LOGIN_ERROR, "未登录");
+    }
+
+    @Test
+    void getAppVOById_本人非精选_可见() {
+        User owner = User.builder().id(1L).userRole(UserConstant.DEFAULT_ROLE).build();
+        App app = App.builder().id(5L).userId(1L).priority(0).build();
         AppVO vo = new AppVO();
         vo.setId(5L);
+        when(userService.getLoginUser(request)).thenReturn(owner);
         when(appService.getById(5L)).thenReturn(app);
         when(appService.getAppVO(app)).thenReturn(vo);
 
-        BaseResponse<AppVO> response = controller.getAppVOById(5L);
+        BaseResponse<AppVO> response = controller.getAppVOById(5L, request);
+
+        assertThat(response.getData()).isSameAs(vo);
+    }
+
+    @Test
+    void getAppVOById_他人非精选_抛无权限() {
+        User other = User.builder().id(2L).userRole(UserConstant.DEFAULT_ROLE).build();
+        App app = App.builder().id(5L).userId(1L).priority(0).build();
+        when(userService.getLoginUser(request)).thenReturn(other);
+        when(appService.getById(5L)).thenReturn(app);
+
+        assertBizError(() -> controller.getAppVOById(5L, request), ErrorCode.NO_AUTH_ERROR, "无权限");
+        verify(appService, never()).getAppVO(any(App.class));
+    }
+
+    @Test
+    void getAppVOById_他人精选_可见() {
+        User other = User.builder().id(2L).userRole(UserConstant.DEFAULT_ROLE).build();
+        App app = App.builder().id(5L).userId(1L).priority(AppConstant.GOOD_APP_PRIORITY).build();
+        AppVO vo = new AppVO();
+        vo.setId(5L);
+        when(userService.getLoginUser(request)).thenReturn(other);
+        when(appService.getById(5L)).thenReturn(app);
+        when(appService.getAppVO(app)).thenReturn(vo);
+
+        BaseResponse<AppVO> response = controller.getAppVOById(5L, request);
+
+        assertThat(response.getData()).isSameAs(vo);
+    }
+
+    @Test
+    void getAppVOById_管理员可看他人非精选() {
+        User admin = User.builder().id(9L).userRole(UserConstant.ADMIN_ROLE).build();
+        App app = App.builder().id(5L).userId(1L).priority(0).build();
+        AppVO vo = new AppVO();
+        vo.setId(5L);
+        when(userService.getLoginUser(request)).thenReturn(admin);
+        when(appService.getById(5L)).thenReturn(app);
+        when(appService.getAppVO(app)).thenReturn(vo);
+
+        BaseResponse<AppVO> response = controller.getAppVOById(5L, request);
 
         assertThat(response.getData()).isSameAs(vo);
     }

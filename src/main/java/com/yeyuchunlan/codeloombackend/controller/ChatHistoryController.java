@@ -1,7 +1,6 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
 import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.annotation.AuthCheck;
 import com.yeyuchunlan.codeloombackend.common.BaseResponse;
 import com.yeyuchunlan.codeloombackend.common.ResultUtils;
@@ -11,7 +10,9 @@ import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryAdminVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
+import com.yeyuchunlan.codeloombackend.model.vo.MyTurnVO;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 /**
  * 对话历史接口。
@@ -34,6 +36,8 @@ import java.time.LocalDateTime;
 @RestController
 @RequestMapping("/chatHistory")
 public class ChatHistoryController {
+
+    private static final Set<String> ADMIN_CHAT_SORT_FIELDS = Set.of("id", "createTime");
 
     @Resource
     private ChatHistoryService chatHistoryService;
@@ -60,20 +64,46 @@ public class ChatHistoryController {
     }
 
     /**
-     * 管理员分页查询所有对话历史
+     * 管理员分页查询所有对话历史（仅返回预览与名称）
      *
      * @param chatHistoryQueryRequest 查询请求
-     * @return 对话历史分页
+     * @return 对话历史管理端分页
      */
     @PostMapping("/admin/list/page/vo")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<ChatHistoryVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
+    public BaseResponse<Page<ChatHistoryAdminVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
         ThrowUtils.throwIf(chatHistoryQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        long pageNum = chatHistoryQueryRequest.getPageNum();
-        long pageSize = chatHistoryQueryRequest.getPageSize();
-        QueryWrapper queryWrapper = chatHistoryService.getQueryWrapper(chatHistoryQueryRequest);
-        Page<ChatHistory> result = chatHistoryService.page(Page.of(pageNum, pageSize), queryWrapper);
-        return ResultUtils.success(toChatHistoryVOPage(result));
+        chatHistoryQueryRequest.checkAdminPage(ADMIN_CHAT_SORT_FIELDS);
+        return ResultUtils.success(chatHistoryService.listAdminChatHistoryPage(chatHistoryQueryRequest));
+    }
+
+    /**
+     * 管理员获取单条对话历史全文
+     *
+     * @param id 对话消息 ID
+     * @return 完整对话历史
+     */
+    @GetMapping("/admin/get")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<ChatHistoryVO> getChatHistoryById(@RequestParam Long id) {
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR, "消息ID无效");
+        return ResultUtils.success(chatHistoryService.getAdminChatHistory(id));
+    }
+
+    /**
+     * 获取当前用户的生成历史（跨应用 user 消息，游标分页）
+     *
+     * @param pageSize       页面大小
+     * @param lastCreateTime 游标：最后一条记录的创建时间
+     * @param request        请求
+     * @return 生成历史分页
+     */
+    @GetMapping("/my/turns/page")
+    public BaseResponse<Page<MyTurnVO>> listMyTurns(@RequestParam(defaultValue = "10") int pageSize,
+                                                    @RequestParam(required = false) LocalDateTime lastCreateTime,
+                                                    HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(chatHistoryService.listMyTurns(loginUser, pageSize, lastCreateTime));
     }
 
     /**

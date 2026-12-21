@@ -1,6 +1,7 @@
 package com.yeyuchunlan.codeloombackend.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.annotation.AuthCheck;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 应用接口。
@@ -42,6 +44,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/app")
 public class AppController {
+
+    private static final Set<String> ADMIN_APP_SORT_FIELDS =
+            Set.of("id", "createTime", "updateTime", "appName", "priority", "deployedTime");
+    private static final Set<String> MY_APP_SORT_FIELDS = Set.of("createTime", "updateTime", "appName");
 
     @Resource
     private AppService appService;
@@ -116,16 +122,22 @@ public class AppController {
     }
 
     /**
-     * 根据 id 获取应用详情
+     * 根据 id 获取应用详情（需登录；精选应用公开，其余仅创建者与管理员可见）
      *
      * @param id      应用 ID
+     * @param request 请求
      * @return 应用详情
      */
     @GetMapping("/get/vo")
-    public BaseResponse<AppVO> getAppVOById(long id) {
+    public BaseResponse<AppVO> getAppVOById(long id, HttpServletRequest request) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
         App app = appService.getById(id);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR);
+        boolean isGood = AppConstant.GOOD_APP_PRIORITY.equals(app.getPriority());
+        boolean isAdmin = UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
+        boolean isCreator = loginUser.getId() != null && loginUser.getId().equals(app.getUserId());
+        ThrowUtils.throwIf(!isGood && !isAdmin && !isCreator, ErrorCode.NO_AUTH_ERROR);
         return ResultUtils.success(appService.getAppVO(app));
     }
 
@@ -140,14 +152,20 @@ public class AppController {
     public BaseResponse<Page<AppVO>> listMyAppVOByPage(@RequestBody AppQueryRequest appQueryRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
+        appQueryRequest.checkAdminPage(MY_APP_SORT_FIELDS);
         long pageSize = appQueryRequest.getPageSize();
         ThrowUtils.throwIf(pageSize > 20, ErrorCode.PARAMS_ERROR, "每页最多查询 20 个应用");
         long pageNum = appQueryRequest.getPageNum();
+        if (StrUtil.isBlank(appQueryRequest.getSortField())) {
+            appQueryRequest.setSortField("createTime");
+            appQueryRequest.setSortOrder("descend");
+        }
         appQueryRequest.setUserId(loginUser.getId());
         QueryWrapper queryWrapper = appService.getQueryWrapper(appQueryRequest);
         Page<App> appPage = appService.page(Page.of(pageNum, pageSize), queryWrapper);
         Page<AppVO> appVOPage = new Page<>(pageNum, pageSize, appPage.getTotalRow());
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
+        appService.fillMyAppStats(appVOList);
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
     }
@@ -231,12 +249,18 @@ public class AppController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<AppVO>> listAppVOByPageByAdmin(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
+        appQueryRequest.checkAdminPage(ADMIN_APP_SORT_FIELDS);
+        if (StrUtil.isBlank(appQueryRequest.getSortField())) {
+            appQueryRequest.setSortField("createTime");
+            appQueryRequest.setSortOrder("descend");
+        }
         long pageNum = appQueryRequest.getPageNum();
         long pageSize = appQueryRequest.getPageSize();
         QueryWrapper queryWrapper = appService.getQueryWrapper(appQueryRequest);
         Page<App> appPage = appService.page(Page.of(pageNum, pageSize), queryWrapper);
         Page<AppVO> appVOPage = new Page<>(pageNum, pageSize, appPage.getTotalRow());
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
+        appService.fillAdminAppStats(appVOList);
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
     }

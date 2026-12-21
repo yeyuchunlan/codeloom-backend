@@ -19,9 +19,12 @@ import com.yeyuchunlan.codeloombackend.model.dto.app.AppAddRequest;
 import com.yeyuchunlan.codeloombackend.model.dto.app.AppQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
+import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.BuildStatusEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.vo.AppStatsVO;
 import com.yeyuchunlan.codeloombackend.model.vo.AppVO;
 import com.yeyuchunlan.codeloombackend.model.vo.BuildStatusVO;
 import com.yeyuchunlan.codeloombackend.model.vo.UserVO;
@@ -44,8 +47,10 @@ import java.io.File;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -78,6 +83,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     @Resource
     private CacheManager cacheManager;
+
+    @Resource
+    private ChatHistoryMapper chatHistoryMapper;
+
+    @Resource
+    private ChatEventLogMapper chatEventLogMapper;
 
     @Value("${codeloom.deploy.host}")
     private String deployHost;
@@ -130,7 +141,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         Long userId = appQueryRequest.getUserId();
         String sortField = appQueryRequest.getSortField();
         String sortOrder = appQueryRequest.getSortOrder();
-        return QueryWrapper.create()
+        LocalDateTime startTime = appQueryRequest.getStartTime();
+        LocalDateTime endTime = appQueryRequest.getEndTime();
+        QueryWrapper queryWrapper = QueryWrapper.create()
                 .eq("id", id)
                 .like("appName", appName)
                 .like("cover", cover)
@@ -138,8 +151,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
                 .eq("codeGenType", codeGenType)
                 .eq("deployKey", deployKey)
                 .eq("priority", priority)
-                .eq("userId", userId)
-                .orderBy(sortField, "ascend".equals(sortOrder));
+                .eq("userId", userId);
+        if (startTime != null) {
+            queryWrapper.ge("createTime", startTime);
+        }
+        if (endTime != null) {
+            queryWrapper.le("createTime", endTime);
+        }
+        return queryWrapper.orderBy(sortField, "ascend".equals(sortOrder));
     }
 
     @Override
@@ -159,6 +178,68 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             appVO.setUser(userVOMap.get(app.getUserId()));
             return appVO;
         }).collect(Collectors.toList());
+    }
+
+    @Override
+    public void fillAdminAppStats(List<AppVO> appVOList) {
+        if (CollUtil.isEmpty(appVOList)) {
+            return;
+        }
+        Set<Long> appIds = appVOList.stream()
+                .map(AppVO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (appIds.isEmpty()) {
+            return;
+        }
+        Map<Long, AppStatsVO> turnStatsMap = new HashMap<>();
+        List<AppStatsVO> turnStats = chatHistoryMapper.selectAppTurnStats(appIds);
+        if (turnStats != null) {
+            turnStats.forEach(item -> turnStatsMap.put(item.getAppId(), item));
+        }
+        Map<Long, AppStatsVO> errorStatsMap = new HashMap<>();
+        List<AppStatsVO> errorStats = chatEventLogMapper.selectAppErrorCounts(appIds);
+        if (errorStats != null) {
+            errorStats.forEach(item -> errorStatsMap.put(item.getAppId(), item));
+        }
+        for (AppVO appVO : appVOList) {
+            AppStatsVO turnStat = turnStatsMap.get(appVO.getId());
+            AppStatsVO errorStat = errorStatsMap.get(appVO.getId());
+            appVO.setTurnCount(turnStat == null || turnStat.getTurnCount() == null ? 0L : turnStat.getTurnCount());
+            appVO.setLastGenTime(turnStat == null ? null : turnStat.getLastGenTime());
+            appVO.setErrorCount(errorStat == null || errorStat.getErrorCount() == null ? 0L : errorStat.getErrorCount());
+        }
+    }
+
+    @Override
+    public void fillMyAppStats(List<AppVO> appVOList) {
+        if (CollUtil.isEmpty(appVOList)) {
+            return;
+        }
+        Set<Long> appIds = appVOList.stream()
+                .map(AppVO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (appIds.isEmpty()) {
+            return;
+        }
+        Map<Long, AppStatsVO> turnStatsMap = new HashMap<>();
+        List<AppStatsVO> turnStats = chatHistoryMapper.selectAppTurnStats(appIds);
+        if (turnStats != null) {
+            turnStats.forEach(item -> turnStatsMap.put(item.getAppId(), item));
+        }
+        Map<Long, AppStatsVO> statusMap = new HashMap<>();
+        List<AppStatsVO> statusStats = chatEventLogMapper.selectLatestTurnStatus(appIds);
+        if (statusStats != null) {
+            statusStats.forEach(item -> statusMap.put(item.getAppId(), item));
+        }
+        for (AppVO appVO : appVOList) {
+            AppStatsVO turnStat = turnStatsMap.get(appVO.getId());
+            AppStatsVO statusStat = statusMap.get(appVO.getId());
+            appVO.setTurnCount(turnStat == null || turnStat.getTurnCount() == null ? 0L : turnStat.getTurnCount());
+            appVO.setLastGenTime(turnStat == null ? null : turnStat.getLastGenTime());
+            appVO.setLastTurnStatus(statusStat == null ? null : statusStat.getStatus());
+        }
     }
 
     @Override

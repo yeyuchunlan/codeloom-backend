@@ -48,7 +48,25 @@ public class UserVO implements Serializable {
      */
     private LocalDateTime createTime;
 
+    /**
+     * 更新时间
+     */
+    private LocalDateTime updateTime;
 
+    /**
+     * 应用数量（仅 admin 列表填充）
+     */
+    private Long appCount;
+
+    /**
+     * 轮次数量（仅 admin 列表填充）
+     */
+    private Long turnCount;
+
+    /**
+     * 最近活跃时间（仅 admin 列表填充）
+     */
+    private LocalDateTime lastActiveTime;
 
     @Serial
     private static final long serialVersionUID = 1L;

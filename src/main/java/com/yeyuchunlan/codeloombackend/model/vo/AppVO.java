@@ -72,6 +72,26 @@ public class AppVO implements Serializable {
      */
     private UserVO user;
 
+    /**
+     * 轮次数量（admin 列表与我的应用列表填充）
+     */
+    private Long turnCount;
+
+    /**
+     * 近期失败事件数（仅 admin 列表填充）
+     */
+    private Long errorCount;
+
+    /**
+     * 最近生成时间（admin 列表与我的应用列表填充）
+     */
+    private LocalDateTime lastGenTime;
+
+    /**
+     * 最近一轮生成状态（仅我的应用列表填充）
+     */
+    private String lastTurnStatus;
+
     @Serial
     private static final long serialVersionUID = 1L;
 }

@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 用户接口。
@@ -45,6 +46,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/user")
 public class UserController {
+
+    private static final Set<String> ADMIN_USER_SORT_FIELDS =
+            Set.of("id", "createTime", "userName", "userAccount", "userRole");
 
     @Resource
     private UserService userService;
@@ -188,12 +192,18 @@ public class UserController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<UserVO>> listUserVOByPage(@RequestBody UserQueryRequest userQueryRequest) {
         ThrowUtils.throwIf(userQueryRequest == null, ErrorCode.PARAMS_ERROR);
+        userQueryRequest.checkAdminPage(ADMIN_USER_SORT_FIELDS);
+        if (StrUtil.isBlank(userQueryRequest.getSortField())) {
+            userQueryRequest.setSortField("createTime");
+            userQueryRequest.setSortOrder("descend");
+        }
         long pageNum = userQueryRequest.getPageNum();
         long pageSize = userQueryRequest.getPageSize();
         Page<User> userPage = userService.page(Page.of(pageNum, pageSize),
                 userService.getQueryWrapper(userQueryRequest));
         Page<UserVO> userVOPage = new Page<>(pageNum, pageSize, userPage.getTotalRow());
         List<UserVO> userVOList = userService.getUserVOList(userPage.getRecords());
+        userService.fillAdminUserStats(userVOList);
         userVOPage.setRecords(userVOList);
         return ResultUtils.success(userVOPage);
     }
