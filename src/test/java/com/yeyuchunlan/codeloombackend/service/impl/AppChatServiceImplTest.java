@@ -135,10 +135,10 @@ class AppChatServiceImplTest {
         List<String> out = flux.collectList().block();
 
         assertThat(out).containsExactly("out");
-        verify(chatHistoryService).addChatMessage(APP_ID, "hi", "user", USER_ID);
         ArgumentCaptor<String> turnCaptor = ArgumentCaptor.forClass(String.class);
         verify(facade).generateAndSaveCodeStream(eq("hi"), eq(CodeGenTypeEnum.HTML), eq(APP_ID), turnCaptor.capture());
         String turnId = turnCaptor.getValue();
+        verify(chatHistoryService).addUserMessage(APP_ID, "hi", USER_ID, turnId);
         verify(registry).begin(APP_ID, turnId);
         verify(streamHandlerExecutor).doExecute(any(), eq(APP_ID), eq("html"), eq(loginUser),
                 eq(turnId), eq("hi"), any(AtomicBoolean.class));
@@ -168,7 +168,7 @@ class AppChatServiceImplTest {
         Flux<String> app1 = service.chatToGenCode(APP_ID, "hi", loginUser);
         assertBizError(() -> service.chatToGenCode(11L, "hi", loginUser),
                 ErrorCode.TOO_MANY_REQUEST, "当前生成任务较多");
-        verify(chatHistoryService, never()).addChatMessage(eq(11L), anyString(), anyString(), anyLong());
+        verify(chatHistoryService, never()).addUserMessage(eq(11L), anyString(), anyLong(), anyString());
         verify(facade, never()).generateAndSaveCodeStream(eq("hi"), any(), eq(11L), anyString());
 
         assertBizError(() -> service.chatToGenCode(11L, "hi", loginUser),

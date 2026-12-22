@@ -48,8 +48,9 @@ create table if not exists chat_history
 (
     id          bigint auto_increment comment 'id' primary key,
     message     mediumtext                         not null comment '消息',
-    reasoningContent longtext                      null comment '深度思考（仅 AI 行有值）',
+    displaySegments longtext                       null comment 'AI 回复展示时间线 JSON',
     messageType varchar(32)                        not null comment 'user/ai',
+    turnId      varchar(64)                        null comment '一轮对话标识（user/ai 两行共享）',
     appId       bigint                             not null comment '应用id',
     userId      bigint                             not null comment '创建用户id',
     createTime  datetime default CURRENT_TIMESTAMP not null comment '创建时间',
@@ -57,7 +58,8 @@ create table if not exists chat_history
     isDelete    tinyint  default 0                 not null comment '是否删除',
     INDEX idx_appId (appId),
     INDEX idx_createTime (createTime),
-    INDEX idx_appId_createTime (appId, createTime) -- 游标分页查询
+    INDEX idx_appId_createTime (appId, createTime), -- 游标分页查询
+    INDEX idx_turnId (turnId)
 ) comment '对话历史' collate = utf8mb4_unicode_ci;
 
 -- 聊天事件日志表（记忆回放的结构化事实源；chat_history 仍为展示历史）
@@ -85,3 +87,25 @@ create table if not exists chat_event_log
     index idx_appId_id (appId, id),
     index idx_isDelete_updateTime (isDelete, updateTime)
 ) comment '聊天事件日志' collate = utf8mb4_unicode_ci;
+
+-- 每轮用量事实表（不随对话内容清理，供展示、额度与后续计费使用）
+create table if not exists chat_turn_usage
+(
+    id                 bigint auto_increment comment 'id' primary key,
+    turnId             varchar(64)  not null comment '一轮对话标识',
+    appId              bigint       not null comment '应用 id',
+    userId             bigint       not null comment '用户 id',
+    inputTokens        bigint       null comment '提供商报告的本轮累计输入 token',
+    outputTokens       bigint       null comment '提供商报告的本轮累计输出 token',
+    totalTokens        bigint       null comment '提供商报告的本轮累计 token',
+    cachedInputTokens  bigint       null comment '提供商报告的缓存命中输入 token',
+    modelCallCount     int          not null default 0 comment '本轮完成的模型调用次数',
+    toolCallCount      int          not null default 0 comment '本轮完成的工具调用次数',
+    modelName          varchar(128) null comment '实际响应的模型名',
+    durationMs         bigint       not null default 0 comment '从用户发送到落库的耗时（毫秒）',
+    status             varchar(16)  not null comment 'success/cancelled/failed/incomplete',
+    createTime         datetime     default CURRENT_TIMESTAMP not null comment '创建时间',
+    unique key uk_turnId (turnId),
+    index idx_appId_createTime (appId, createTime),
+    index idx_userId_createTime (userId, createTime)
+) comment '对话轮次用量' collate = utf8mb4_unicode_ci;

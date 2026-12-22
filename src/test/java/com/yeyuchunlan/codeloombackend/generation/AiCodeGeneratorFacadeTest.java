@@ -12,6 +12,7 @@ import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.ChatResponseMetadata;
 import dev.langchain4j.model.chat.response.PartialResponse;
 import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.PartialThinking;
@@ -22,6 +23,7 @@ import dev.langchain4j.model.chat.response.StreamingHandle;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.BeforeToolExecution;
 import dev.langchain4j.service.tool.ToolExecution;
+import dev.langchain4j.model.output.TokenUsage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -180,7 +182,7 @@ class AiCodeGeneratorFacadeTest {
                 .aiMessage(AiMessage.builder().text("final").thinking("fthink").build()).build());
 
         assertThat(error.get()).isNull();
-        assertThat(out).hasSize(5);
+        assertThat(out).hasSize(6);
         assertThat(JSONUtil.parseObj(out.get(0)).getStr("type")).isEqualTo("ai_response");
         assertThat(JSONUtil.parseObj(out.get(0)).getStr("data")).isEqualTo("hello");
         assertThat(JSONUtil.parseObj(out.get(1)).getStr("type")).isEqualTo("thinking");
@@ -193,6 +195,9 @@ class AiCodeGeneratorFacadeTest {
         assertThat(JSONUtil.parseObj(out.get(4)).getStr("type")).isEqualTo("final_text");
         assertThat(JSONUtil.parseObj(out.get(4)).getStr("text")).isEqualTo("final");
         assertThat(JSONUtil.parseObj(out.get(4)).getStr("thinking")).isEqualTo("fthink");
+        JSONObject usage = JSONUtil.parseObj(out.get(5));
+        assertThat(usage.getStr("type")).isEqualTo("turn_usage");
+        assertThat(usage.getInt("modelCallCount")).isEqualTo(1);
         disposable.dispose();
     }
 
@@ -275,7 +280,11 @@ class AiCodeGeneratorFacadeTest {
         onIntermediate.get().accept(emptyResponse);
         onComplete.get().accept(emptyResponse);
 
-        assertThat(out).isEmpty();
+        assertThat(out).hasSize(1);
+        JSONObject usage = JSONUtil.parseObj(out.get(0));
+        assertThat(usage.getStr("type")).isEqualTo("turn_usage");
+        assertThat(usage.get("inputTokens")).isNull();
+        assertThat(usage.getLong("modelCallCount")).isEqualTo(1L);
         assertThat(error.get()).isNull();
     }
 
@@ -289,6 +298,55 @@ class AiCodeGeneratorFacadeTest {
         onError.get().accept(new RuntimeException("model down"));
 
         assertThat(error.get()).isInstanceOf(RuntimeException.class).hasMessage("model down");
+    }
+
+    @Test
+    void 最终用量_使用框架累计值不重复累加中间轮() {
+        Flux<String> flux = facade.generateAndSaveCodeStream("hi", CodeGenTypeEnum.HTML, APP_ID, TURN_ID);
+        List<String> out = new ArrayList<>();
+        flux.subscribe(out::add);
+
+        onIntermediate.get().accept(ChatResponse.builder()
+                .aiMessage(AiMessage.builder()
+                        .toolExecutionRequests(List.of(request("c1", "readFile", "{}")))
+                        .build())
+                .metadata(ChatResponseMetadata.builder()
+                        .modelName("deepseek-chat")
+                        .tokenUsage(new TokenUsage(10, 2, 12))
+                        .build())
+                .build());
+        onComplete.get().accept(ChatResponse.builder()
+                .aiMessage(AiMessage.from("最终"))
+                .metadata(ChatResponseMetadata.builder()
+                        .modelName("deepseek-chat")
+                        .tokenUsage(new TokenUsage(30, 8, 38))
+                        .build())
+                .build());
+
+        JSONObject usage = out.stream().map(JSONUtil::parseObj)
+                .filter(json -> "turn_usage".equals(json.getStr("type")))
+                .findFirst().orElseThrow();
+        assertThat(usage.getLong("inputTokens")).isEqualTo(30L);
+        assertThat(usage.getLong("outputTokens")).isEqualTo(8L);
+        assertThat(usage.getLong("totalTokens")).isEqualTo(38L);
+        assertThat(usage.getInt("modelCallCount")).isEqualTo(2);
+        assertThat(usage.getStr("modelName")).isEqualTo("deepseek-chat");
+    }
+
+    @Test
+    void 最终用量_提供商未返回用量时保留空值() {
+        Flux<String> flux = facade.generateAndSaveCodeStream("hi", CodeGenTypeEnum.HTML, APP_ID, TURN_ID);
+        List<String> out = new ArrayList<>();
+        flux.subscribe(out::add);
+
+        onComplete.get().accept(ChatResponse.builder().aiMessage(AiMessage.from("最终")).build());
+
+        JSONObject usage = out.stream().map(JSONUtil::parseObj)
+                .filter(json -> "turn_usage".equals(json.getStr("type")))
+                .findFirst().orElseThrow();
+        assertThat(usage.get("inputTokens")).isNull();
+        assertThat(usage.get("outputTokens")).isNull();
+        assertThat(usage.get("totalTokens")).isNull();
     }
 
     @Test

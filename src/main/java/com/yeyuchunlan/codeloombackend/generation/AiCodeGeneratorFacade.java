@@ -11,6 +11,7 @@ import com.yeyuchunlan.codeloombackend.generation.message.ThinkingMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
+import com.yeyuchunlan.codeloombackend.generation.message.TurnUsageMessage;
 import com.yeyuchunlan.codeloombackend.generation.project.AppProjectContext;
 import com.yeyuchunlan.codeloombackend.generation.tool.ToolSessionGuard;
 import com.yeyuchunlan.codeloombackend.generation.stream.WriteFileArgsStreamDecoder;
@@ -19,7 +20,9 @@ import com.yeyuchunlan.codeloombackend.exception.ErrorCode;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.ChatResponseMetadata;
 import dev.langchain4j.model.chat.response.StreamingHandle;
+import dev.langchain4j.model.output.TokenUsage;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;
 import jakarta.annotation.Resource;
@@ -29,6 +32,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * AI 代码生成外观类：统一入口，组合生成服务调用与流式事件转换。
@@ -94,6 +98,7 @@ public class AiCodeGeneratorFacade {
             }
             // 写文件参数增量解码器，按工具调用 ID 隔离；每轮工具响应结束或流终止时清理
             Map<String, WriteFileArgsStreamDecoder> writeDecoders = new ConcurrentHashMap<>();
+            AtomicInteger completedModelCalls = new AtomicInteger();
             tokenStream.onPartialResponseWithContext((partialResponse, context) -> {
                         if (!bindHandle(turnId, context.streamingHandle())) {
                             return;
@@ -130,6 +135,7 @@ public class AiCodeGeneratorFacade {
                     })
                     .onIntermediateResponse((ChatResponse response) -> {
                         writeDecoders.clear();
+                        completedModelCalls.incrementAndGet();
                         AiMessage aiMessage = response.aiMessage();
                         if (aiMessage != null && aiMessage.hasToolExecutionRequests()) {
                             sink.next(JSONUtil.toJsonStr(new ToolRoundMessage(aiMessage)));
@@ -141,6 +147,19 @@ public class AiCodeGeneratorFacade {
                         if (aiMessage != null) {
                             sink.next(JSONUtil.toJsonStr(new FinalTextMessage(aiMessage.text(), aiMessage.thinking())));
                         }
+                        if (aiMessage != null && !aiMessage.hasToolExecutionRequests()) {
+                            completedModelCalls.incrementAndGet();
+                        }
+                        ChatResponseMetadata metadata = response.metadata();
+                        TokenUsage tokenUsage = metadata == null ? null : metadata.tokenUsage();
+                        TurnUsageMessage usageMessage = new TurnUsageMessage(
+                                tokenUsage == null ? null : toLong(tokenUsage.inputTokenCount()),
+                                tokenUsage == null ? null : toLong(tokenUsage.outputTokenCount()),
+                                tokenUsage == null ? null : toLong(tokenUsage.totalTokenCount()),
+                                completedModelCalls.get(),
+                                metadata == null ? null : metadata.modelName()
+                        );
+                        sink.next(JSONUtil.toJsonStr(usageMessage));
                         sink.complete();
                     })
                     .onError((Throwable error) -> {
@@ -150,6 +169,10 @@ public class AiCodeGeneratorFacade {
                     })
                     .start();
         });
+    }
+
+    private Long toLong(Integer value) {
+        return value == null ? null : value.longValue();
     }
 
     /**

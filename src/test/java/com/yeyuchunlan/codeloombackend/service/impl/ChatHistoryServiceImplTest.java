@@ -9,11 +9,14 @@ import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatTurnUsage;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryAdminVO;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistorySegmentVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
 import com.yeyuchunlan.codeloombackend.model.vo.MyTurnVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
+import com.yeyuchunlan.codeloombackend.service.ChatTurnUsageService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,7 @@ class ChatHistoryServiceImplTest {
     private ChatHistoryMapper mapper;
     private AppService appService;
     private UserService userService;
+    private ChatTurnUsageService chatTurnUsageService;
 
     @BeforeEach
     void setUp() {
@@ -45,9 +49,12 @@ class ChatHistoryServiceImplTest {
         mapper = mock(ChatHistoryMapper.class);
         appService = mock(AppService.class);
         userService = mock(UserService.class);
+        chatTurnUsageService = mock(ChatTurnUsageService.class);
         ReflectionTestUtils.setField(service, "mapper", mapper);
         ReflectionTestUtils.setField(service, "appService", appService);
         ReflectionTestUtils.setField(service, "userService", userService);
+        ReflectionTestUtils.setField(service, "chatTurnUsageService", chatTurnUsageService);
+        when(chatTurnUsageService.listByTurnIds(any())).thenReturn(List.of());
     }
 
     private static void assertBizError(Runnable action, ErrorCode code, String messagePart) {
@@ -58,22 +65,25 @@ class ChatHistoryServiceImplTest {
     }
 
     @Test
-    void addChatMessage_参数非法_抛参数异常() {
-        assertBizError(() -> service.addChatMessage(null, "msg", "user", 1L), ErrorCode.PARAMS_ERROR, "应用ID不能为空");
-        assertBizError(() -> service.addChatMessage(0L, "msg", "user", 1L), ErrorCode.PARAMS_ERROR, "应用ID不能为空");
-        assertBizError(() -> service.addChatMessage(1L, "  ", "user", 1L), ErrorCode.PARAMS_ERROR, "消息内容不能为空");
-        assertBizError(() -> service.addChatMessage(1L, "msg", "", 1L), ErrorCode.PARAMS_ERROR, "消息类型不能为空");
-        assertBizError(() -> service.addChatMessage(1L, "msg", "user", null), ErrorCode.PARAMS_ERROR, "用户ID不能为空");
-        assertBizError(() -> service.addChatMessage(1L, "msg", "user", 0L), ErrorCode.PARAMS_ERROR, "用户ID不能为空");
-        assertBizError(() -> service.addChatMessage(1L, "msg", "system", 1L), ErrorCode.PARAMS_ERROR, "不支持的消息类型: system");
+    void addUserMessage_参数非法_抛参数异常() {
+        assertBizError(() -> service.addUserMessage(null, "msg", 1L, "turn-1"),
+                ErrorCode.PARAMS_ERROR, "应用ID不能为空");
+        assertBizError(() -> service.addUserMessage(0L, "msg", 1L, "turn-1"),
+                ErrorCode.PARAMS_ERROR, "应用ID不能为空");
+        assertBizError(() -> service.addUserMessage(1L, "  ", 1L, "turn-1"),
+                ErrorCode.PARAMS_ERROR, "消息内容不能为空");
+        assertBizError(() -> service.addUserMessage(1L, "msg", null, "turn-1"),
+                ErrorCode.PARAMS_ERROR, "用户ID不能为空");
+        assertBizError(() -> service.addUserMessage(1L, "msg", 0L, "turn-1"),
+                ErrorCode.PARAMS_ERROR, "用户ID不能为空");
         verify(mapper, never()).insert(any(ChatHistory.class), eq(true));
     }
 
     @Test
-    void addChatMessage_成功_保存实体字段() {
+    void addUserMessage_保存用户消息与轮次() {
         when(mapper.insert(any(ChatHistory.class), eq(true))).thenReturn(1);
 
-        boolean result = service.addChatMessage(5L, "你好", "user", 7L, "思考内容");
+        boolean result = service.addUserMessage(5L, "你好", 7L, "turn-1");
 
         assertThat(result).isTrue();
         ArgumentCaptor<ChatHistory> captor = ArgumentCaptor.forClass(ChatHistory.class);
@@ -83,25 +93,29 @@ class ChatHistoryServiceImplTest {
         assertThat(saved.getMessage()).isEqualTo("你好");
         assertThat(saved.getMessageType()).isEqualTo("user");
         assertThat(saved.getUserId()).isEqualTo(7L);
-        assertThat(saved.getReasoningContent()).isEqualTo("思考内容");
+        assertThat(saved.getTurnId()).isEqualTo("turn-1");
+        assertThat(captor.getValue().getDisplaySegments()).isNull();
     }
 
     @Test
-    void addChatMessage_四参重载_思考为空() {
+    void addAiMessage_保存完整展示时间线() {
         when(mapper.insert(any(ChatHistory.class), eq(true))).thenReturn(1);
+        String segments = "[{\"kind\":\"thinking\",\"text\":\"思考\"},{\"kind\":\"text\",\"text\":\"完成\"}]";
 
-        service.addChatMessage(5L, "你好", "user", 7L);
+        service.addAiMessage(5L, "完成", 7L, "turn-1", segments);
 
         ArgumentCaptor<ChatHistory> captor = ArgumentCaptor.forClass(ChatHistory.class);
         verify(mapper).insert(captor.capture(), eq(true));
-        assertThat(captor.getValue().getReasoningContent()).isNull();
+        assertThat(captor.getValue().getMessageType()).isEqualTo("ai");
+        assertThat(captor.getValue().getTurnId()).isEqualTo("turn-1");
+        assertThat(captor.getValue().getDisplaySegments()).isEqualTo(segments);
     }
 
     @Test
-    void addChatMessage_保存失败_返回false() {
+    void addUserMessage_保存失败_返回false() {
         when(mapper.insert(any(ChatHistory.class), eq(true))).thenReturn(0);
 
-        assertThat(service.addChatMessage(5L, "你好", "user", 7L)).isFalse();
+        assertThat(service.addUserMessage(5L, "你好", 7L, "turn-1")).isFalse();
     }
 
     @Test
@@ -240,14 +254,32 @@ class ChatHistoryServiceImplTest {
         assertThat(service.getChatHistoryVO(null)).isNull();
 
         ChatHistory history = ChatHistory.builder().id(1L).message("hi").messageType("user")
-                .appId(5L).userId(7L).reasoningContent("think").build();
+                .appId(5L).userId(7L).build();
         ChatHistoryVO vo = service.getChatHistoryVO(history);
         assertThat(vo.getId()).isEqualTo(1L);
         assertThat(vo.getMessage()).isEqualTo("hi");
         assertThat(vo.getMessageType()).isEqualTo("user");
         assertThat(vo.getAppId()).isEqualTo(5L);
         assertThat(vo.getUserId()).isEqualTo(7L);
-        assertThat(vo.getReasoningContent()).isEqualTo("think");
+    }
+
+    @Test
+    void getChatHistoryVO_解析展示分段() {
+        ChatHistory history = ChatHistory.builder().id(1L).message("完成").messageType("ai")
+                .displaySegments("[{\"kind\":\"thinking\",\"text\":\"想\"},"
+                        + "{\"kind\":\"action\",\"id\":\"c1\",\"action\":\"write\","
+                        + "\"path\":\"a.js\",\"summary\":\"写入文件 a.js\",\"state\":\"done\"},"
+                        + "{\"kind\":\"text\",\"text\":\"完成\"}]")
+                .build();
+
+        ChatHistoryVO vo = service.getChatHistoryVO(history);
+
+        assertThat(vo.getSegments()).hasSize(3);
+        assertThat(vo.getSegments()).extracting(ChatHistorySegmentVO::getKind)
+                .containsExactly("thinking", "action", "text");
+        assertThat(vo.getSegments().get(1).getPath()).isEqualTo("a.js");
+        assertThat(vo.getSegments().get(1).getState()).isEqualTo("done");
+        assertThat(vo.getSegments().get(2).getText()).isEqualTo("完成");
     }
 
     @Test
@@ -258,6 +290,36 @@ class ChatHistoryServiceImplTest {
         List<ChatHistoryVO> list = service.getChatHistoryVOList(List.of(
                 ChatHistory.builder().id(1L).build(), ChatHistory.builder().id(2L).build()));
         assertThat(list).extracting(ChatHistoryVO::getId).containsExactly(1L, 2L);
+    }
+
+    @Test
+    void getChatHistoryVOList_批量回填AI行用量且不重复查库() {
+        ChatHistory ai = ChatHistory.builder().id(1L).messageType("ai").turnId("turn-1")
+                .displaySegments("[{\"kind\":\"text\",\"text\":\"回复\"}]").build();
+        ChatHistory user = ChatHistory.builder().id(2L).messageType("user").turnId("turn-1").build();
+        when(chatTurnUsageService.listByTurnIds(any())).thenReturn(List.of(
+                ChatTurnUsage.builder().turnId("turn-1").inputTokens(12L).outputTokens(3L)
+                        .totalTokens(15L).modelCallCount(2).toolCallCount(1).status("success").build()));
+
+        List<ChatHistoryVO> list = service.getChatHistoryVOList(List.of(ai, user));
+
+        assertThat(list.get(0).getTurnUsage().getTotalTokens()).isEqualTo(15L);
+        assertThat(list.get(0).getTurnUsage().getToolCallCount()).isEqualTo(1);
+        assertThat(list.get(1).getTurnUsage()).isNull();
+        verify(chatTurnUsageService, org.mockito.Mockito.times(1)).listByTurnIds(any());
+    }
+
+    @Test
+    void getChatHistoryVOList_逐条解析展示分段() {
+        ChatHistory ai = ChatHistory.builder().id(1L).messageType("ai")
+                .displaySegments("[{\"kind\":\"text\",\"text\":\"回复\"}]").build();
+        ChatHistory user = ChatHistory.builder().id(2L).messageType("user").message("提问").build();
+
+        List<ChatHistoryVO> list = service.getChatHistoryVOList(List.of(ai, user));
+
+        assertThat(list.get(0).getSegments()).hasSize(1);
+        assertThat(list.get(0).getSegments().get(0).getText()).isEqualTo("回复");
+        assertThat(list.get(1).getSegments()).isNull();
     }
 
     @Test
@@ -313,12 +375,11 @@ class ChatHistoryServiceImplTest {
         when(mapper.selectOneById(9L)).thenReturn(null);
         assertBizError(() -> service.getAdminChatHistory(9L), ErrorCode.NOT_FOUND_ERROR, "消息不存在");
 
-        ChatHistory history = ChatHistory.builder().id(9L).message("full").reasoningContent("think").build();
+        ChatHistory history = ChatHistory.builder().id(9L).message("full").build();
         when(mapper.selectOneById(9L)).thenReturn(history);
         ChatHistoryVO vo = service.getAdminChatHistory(9L);
 
         assertThat(vo.getMessage()).isEqualTo("full");
-        assertThat(vo.getReasoningContent()).isEqualTo("think");
     }
 
     @Test

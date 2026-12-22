@@ -10,6 +10,7 @@ import com.yeyuchunlan.codeloombackend.generation.message.ThinkingMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
+import com.yeyuchunlan.codeloombackend.generation.message.TurnUsageMessage;
 import com.yeyuchunlan.codeloombackend.generation.session.AppGenerationRegistry;
 import com.yeyuchunlan.codeloombackend.generation.tool.EditFileTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.FileDeleteTool;
@@ -35,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -124,7 +126,9 @@ class JsonMessageStreamHandlerTest {
         List<String> out = collect(handle(Flux.just(t1, t2), new AtomicBoolean()));
 
         assertThat(out).containsExactly(t1, t2);
-        assertThat(captureFlushed().getThinking()).isEqualTo("思考");
+        assertThat(captureFlushed().getDisplaySegments())
+                .extracting(segment -> segment.getKind(), segment -> segment.getText())
+                .containsExactly(tuple("thinking", "思考"));
     }
 
     @Test
@@ -137,7 +141,7 @@ class JsonMessageStreamHandlerTest {
         TurnAccumulator acc = captureFlushed();
         assertThat(acc.getDisplay()).isEmpty();
         assertThat(acc.getModelText()).isEmpty();
-        assertThat(acc.getThinking()).isEmpty();
+        assertThat(acc.getDisplaySegments()).isEmpty();
     }
 
     @Test
@@ -166,6 +170,40 @@ class JsonMessageStreamHandlerTest {
     }
 
     @Test
+    void TURN_USAGE_记录提供商用量并向前端补充工具数耗时与状态() {
+        String chunk = JSONUtil.toJsonStr(new TurnUsageMessage(120L, 30L, 150L, 3, "deepseek-chat"));
+        List<String> out = collect(handle(Flux.just(chunk), new AtomicBoolean()));
+
+        assertThat(out).hasSize(1);
+        JSONObject json = JSONUtil.parseObj(out.get(0));
+        assertThat(json.getStr("type")).isEqualTo("turn_usage");
+        assertThat(json.getLong("inputTokens")).isEqualTo(120L);
+        assertThat(json.getLong("outputTokens")).isEqualTo(30L);
+        assertThat(json.getLong("totalTokens")).isEqualTo(150L);
+        assertThat(json.getInt("modelCallCount")).isEqualTo(3);
+        assertThat(json.getInt("toolCallCount")).isZero();
+        assertThat(json.getStr("modelName")).isEqualTo("deepseek-chat");
+        assertThat(json.getLong("durationMs")).isNotNegative();
+        assertThat(json.getStr("status")).isEqualTo("success");
+        TurnAccumulator acc = captureFlushed();
+        assertThat(acc.getInputTokens()).isEqualTo(120L);
+        assertThat(acc.getOutputTokens()).isEqualTo(30L);
+        assertThat(acc.getTotalTokens()).isEqualTo(150L);
+    }
+
+    @Test
+    void TURN_USAGE_缺少提供商Token时输出空值而不是零() {
+        String chunk = JSONUtil.toJsonStr(new TurnUsageMessage(null, null, null, 1, null));
+        List<String> out = collect(handle(Flux.just(chunk), new AtomicBoolean()));
+
+        JSONObject json = JSONUtil.parseObj(out.get(0));
+        assertThat(json.get("inputTokens")).isNull();
+        assertThat(json.get("outputTokens")).isNull();
+        assertThat(json.get("totalTokens")).isNull();
+        assertThat(json.getInt("toolCallCount")).isZero();
+    }
+
+    @Test
     void TOOL_REQUEST_首次输出pending动作_重复ID被忽略() {
         String args = "{\"relativeFilePath\":\"a.js\",\"content\":\"你好\"}";
         String chunk = toolRequestChunk("c1", "writeFile", args);
@@ -182,6 +220,36 @@ class JsonMessageStreamHandlerTest {
         assertThat(json.getStr("path")).isEqualTo("a.js");
         assertThat(json.getLong("size")).isEqualTo(6L);
         assertThat(json.getStr("summary")).isEqualTo("正在写入文件 a.js（6 B）");
+        TurnAccumulator acc = captureFlushed();
+        assertThat(acc.getDisplaySegments()).hasSize(1);
+        assertThat(acc.getDisplaySegments().get(0).getId()).isEqualTo("c1");
+        assertThat(acc.getDisplaySegments().get(0).getState()).isEqualTo("pending");
+    }
+
+    @Test
+    void 展示时间线_文字思考与工具动作保持真实交替顺序() {
+        when(toolManager.getTool("writeFile")).thenReturn(new FileWriteTool());
+        String thinking = JSONUtil.toJsonStr(new ThinkingMessage("先想"));
+        String args = "{\"relativeFilePath\":\"a.js\",\"content\":\"abc\"}";
+
+        collect(handle(Flux.just(
+                aiChunk("先说明"),
+                thinking,
+                toolRequestChunk("c1", "writeFile", args),
+                toolExecutedChunk("c1", "writeFile", args, "ok"),
+                aiChunk("最终说明")), new AtomicBoolean()));
+
+        TurnAccumulator acc = captureFlushed();
+        assertThat(acc.getDisplaySegments())
+                .extracting(segment -> segment.getKind(), segment -> segment.getText())
+                .containsExactly(
+                        tuple("text", "先说明"),
+                        tuple("thinking", "先想"),
+                        tuple("action", null),
+                        tuple("text", "最终说明"));
+        assertThat(acc.getDisplaySegments().get(2).getId()).isEqualTo("c1");
+        assertThat(acc.getDisplaySegments().get(2).getState()).isEqualTo("done");
+        assertThat(acc.getDisplaySegments().get(2).getSummary()).isEqualTo("写入文件 a.js（3 B）");
     }
 
     @Test
@@ -265,7 +333,7 @@ class JsonMessageStreamHandlerTest {
         assertThat(json.getStr("path")).isEqualTo("a.js");
         assertThat(json.getLong("size")).isEqualTo(3L);
         TurnAccumulator acc = captureFlushed();
-        assertThat(acc.getDisplay()).contains("写入文件 a.js（3 B） ⟦write:a.js⟧");
+        assertThat(acc.getDisplay()).contains("写入文件 a.js（3 B）");
         assertThat(acc.getResults()).hasSize(1);
         assertThat(acc.getResults().get(0).getToolCallId()).isEqualTo("c1");
         assertThat(acc.getResults().get(0).getToolName()).isEqualTo("writeFile");
@@ -284,7 +352,7 @@ class JsonMessageStreamHandlerTest {
         JSONObject json = JSONUtil.parseObj(out.get(0));
         assertThat(json.getStr("action")).isEqualTo("read");
         assertThat(json.getStr("summary")).isEqualTo("读取文件 a.js");
-        assertThat(captureFlushed().getDisplay()).contains("读取文件 a.js ⟦read:a.js⟧");
+        assertThat(captureFlushed().getDisplay()).contains("读取文件 a.js");
     }
 
     @Test

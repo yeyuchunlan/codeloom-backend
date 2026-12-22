@@ -3,6 +3,7 @@ package com.yeyuchunlan.codeloombackend.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
@@ -13,14 +14,18 @@ import com.yeyuchunlan.codeloombackend.exception.ThrowUtils;
 import com.yeyuchunlan.codeloombackend.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatHistory;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatTurnUsage;
 import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryAdminVO;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistorySegmentVO;
 import com.yeyuchunlan.codeloombackend.model.vo.ChatHistoryVO;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatTurnUsageVO;
 import com.yeyuchunlan.codeloombackend.model.vo.MyTurnVO;
 import com.yeyuchunlan.codeloombackend.service.AppService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import com.yeyuchunlan.codeloombackend.service.ChatTurnUsageService;
 import com.yeyuchunlan.codeloombackend.service.UserService;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Lazy;
@@ -50,26 +55,31 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
     @Resource
     private UserService userService;
 
+    @Resource
+    private ChatTurnUsageService chatTurnUsageService;
+
     @Override
-    public boolean addChatMessage(Long appId, String message, String messageType, Long userId) {
-        return addChatMessage(appId, message, messageType, userId, null);
+    public boolean addUserMessage(Long appId, String message, Long userId, String turnId) {
+        return saveMessage(appId, message, ChatHistoryMessageTypeEnum.USER, userId, turnId, null);
     }
 
     @Override
-    public boolean addChatMessage(Long appId, String message, String messageType, Long userId,
-                                  String reasoningContent) {
+    public boolean addAiMessage(Long appId, String message, Long userId, String turnId, String displaySegments) {
+        return saveMessage(appId, message, ChatHistoryMessageTypeEnum.AI, userId, turnId, displaySegments);
+    }
+
+    private boolean saveMessage(Long appId, String message, ChatHistoryMessageTypeEnum messageType,
+                                Long userId, String turnId, String displaySegments) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID不能为空");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "消息内容不能为空");
-        ThrowUtils.throwIf(StrUtil.isBlank(messageType), ErrorCode.PARAMS_ERROR, "消息类型不能为空");
         ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR, "用户ID不能为空");
-        ChatHistoryMessageTypeEnum messageTypeEnum = ChatHistoryMessageTypeEnum.getEnumByValue(messageType);
-        ThrowUtils.throwIf(messageTypeEnum == null, ErrorCode.PARAMS_ERROR, "不支持的消息类型: " + messageType);
         ChatHistory chatHistory = ChatHistory.builder()
                 .appId(appId)
                 .message(message)
-                .messageType(messageType)
+                .messageType(messageType.getValue())
                 .userId(userId)
-                .reasoningContent(reasoningContent)
+                .turnId(turnId)
+                .displaySegments(displaySegments)
                 .build();
         return this.save(chatHistory);
     }
@@ -149,6 +159,13 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         }
         ChatHistoryVO chatHistoryVO = new ChatHistoryVO();
         BeanUtil.copyProperties(chatHistory, chatHistoryVO);
+        if (ChatHistoryMessageTypeEnum.AI.getValue().equals(chatHistory.getMessageType())) {
+            chatHistoryVO.setSegments(JSONUtil.toList(chatHistory.getDisplaySegments(), ChatHistorySegmentVO.class));
+            ChatTurnUsage usage = chatTurnUsageService.getByTurnId(chatHistory.getTurnId());
+            if (usage != null) {
+                chatHistoryVO.setTurnUsage(toUsageVO(usage));
+            }
+        }
         return chatHistoryVO;
     }
 
@@ -157,9 +174,25 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         if (CollUtil.isEmpty(chatHistoryList)) {
             return new ArrayList<>();
         }
-        return chatHistoryList.stream()
-                .map(this::getChatHistoryVO)
-                .collect(Collectors.toList());
+        Set<String> turnIds = chatHistoryList.stream()
+                .filter(history -> ChatHistoryMessageTypeEnum.AI.getValue().equals(history.getMessageType()))
+                .map(ChatHistory::getTurnId)
+                .filter(StrUtil::isNotBlank)
+                .collect(Collectors.toSet());
+        Map<String, ChatTurnUsageVO> usageMap = new HashMap<>();
+        chatTurnUsageService.listByTurnIds(turnIds)
+                .forEach(usage -> usageMap.put(usage.getTurnId(), toUsageVO(usage)));
+        List<ChatHistoryVO> result = new ArrayList<>();
+        for (ChatHistory history : chatHistoryList) {
+            ChatHistoryVO vo = new ChatHistoryVO();
+            BeanUtil.copyProperties(history, vo);
+            if (ChatHistoryMessageTypeEnum.AI.getValue().equals(history.getMessageType())) {
+                vo.setSegments(JSONUtil.toList(history.getDisplaySegments(), ChatHistorySegmentVO.class));
+                vo.setTurnUsage(usageMap.get(history.getTurnId()));
+            }
+            result.add(vo);
+        }
+        return result;
     }
 
     @Override
@@ -244,6 +277,12 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
             userService.listByIds(userIds).forEach(user -> userNames.put(user.getId(), user.getUserName()));
             records.forEach(record -> record.setUserName(userNames.get(record.getUserId())));
         }
+    }
+
+    private ChatTurnUsageVO toUsageVO(ChatTurnUsage usage) {
+        ChatTurnUsageVO vo = new ChatTurnUsageVO();
+        BeanUtil.copyProperties(usage, vo);
+        return vo;
     }
 
     private void fillMyTurnAppNames(List<MyTurnVO> records) {

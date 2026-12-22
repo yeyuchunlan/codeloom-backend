@@ -14,7 +14,8 @@ public enum StreamMessageTypeEnum {
     TOOL_REQUEST("tool_request", "工具请求"),
     TOOL_EXECUTED("tool_executed", "工具执行结果"),
     TOOL_ROUND("tool_round", "工具调用轮"),
-    FINAL_TEXT("final_text", "最终回复原文");
+    FINAL_TEXT("final_text", "最终回复原文"),
+    TURN_USAGE("turn_usage", "本轮用量");
 
     private final String value;
     private final String text;

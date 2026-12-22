@@ -59,8 +59,7 @@ public class ChatMemoryReplayServiceImpl implements ChatMemoryReplayService {
             if (summary != null && StrUtil.isNotBlank(summary.getContent())) {
                 String summaryText = ContextCompactionService.SUMMARY_MARKER + "\n\n" + summary.getContent();
                 summaryMessages.add(UserMessage.from(summaryText));
-                afterId = summary.getSummaryUpToId() == null
-                        ? summary.getId() : summary.getSummaryUpToId();
+                afterId = summary.getSummaryUpToId();
             }
             ReplayTurns replayTurns = loadTurnsWithinBudget(appId, afterId, maxEvents, summaryMessages);
             List<ChatMessage> messages = assembleMessages(summaryMessages, replayTurns.newestFirstTurns());

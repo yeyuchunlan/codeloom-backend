@@ -42,16 +42,22 @@ public class ChatHistory implements Serializable {
     private String message;
 
     /**
-     * 深度思考（仅 AI 行有值）
+     * AI 回复的结构化展示分段 JSON
      */
-    @Column("reasoningContent")
-    private String reasoningContent;
+    @Column("displaySegments")
+    private String displaySegments;
 
     /**
      * user/ai
      */
     @Column("messageType")
     private String messageType;
+
+    /**
+     * 一次用户发送到 AI 回复结束所共享的轮次标识
+     */
+    @Column("turnId")
+    private String turnId;
 
     /**
      * 应用 ID

@@ -1,12 +1,16 @@
 package com.yeyuchunlan.codeloombackend.generation.stream;
 
+import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatTurnUsage;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatEventTypeEnum;
-import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.enums.ChatTurnUsageStatusEnum;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistorySegmentVO;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import com.yeyuchunlan.codeloombackend.service.ChatTurnUsageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -19,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,15 +36,18 @@ class TurnFlushServiceTest {
     private TurnFlushService service;
     private ChatHistoryService chatHistoryService;
     private ChatEventLogService eventService;
+    private ChatTurnUsageService usageService;
     private AppMapper appMapper;
     @BeforeEach
     void setUp() {
         service = new TurnFlushService();
         chatHistoryService = mock(ChatHistoryService.class);
         eventService = mock(ChatEventLogService.class);
+        usageService = mock(ChatTurnUsageService.class);
         appMapper = mock(AppMapper.class);
         ReflectionTestUtils.setField(service, "chatHistoryService", chatHistoryService);
         ReflectionTestUtils.setField(service, "chatEventLogService", eventService);
+        ReflectionTestUtils.setField(service, "chatTurnUsageService", usageService);
         ReflectionTestUtils.setField(service, "appMapper", appMapper);
         when(appMapper.selectCountByQuery(any())).thenReturn(1L);
         when(eventService.saveBatchEvents(anyList())).thenReturn(true);
@@ -61,8 +69,9 @@ class TurnFlushServiceTest {
     void flushSuccess_正常轮_写AI历史与结构化事件() {
         TurnAccumulator acc = accumulator();
         acc.appendDisplay("展示文本");
+        acc.appendSegmentText("展示文本");
         acc.appendModelText("模型文本");
-        acc.appendThinking("思考");
+        acc.appendSegmentThinking("思考");
         acc.setFinalText("最终");
         acc.setFinalThinking("最终思考");
         acc.addRound("轮文本", List.of(new ToolRoundMessage.ToolCallItem("c1", "readFile", "{}")), "轮思考");
@@ -70,8 +79,15 @@ class TurnFlushServiceTest {
 
         service.flushSuccess(acc);
 
-        verify(chatHistoryService).addChatMessage(10L, "展示文本",
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, "思考");
+        ArgumentCaptor<String> segmentsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(chatHistoryService).addAiMessage(eq(10L), eq("展示文本"), eq(20L),
+                eq("turn-1"), segmentsCaptor.capture());
+        List<ChatHistorySegmentVO> segments = JSONUtil.toList(segmentsCaptor.getValue(), ChatHistorySegmentVO.class);
+        assertThat(segments).hasSize(2);
+        assertThat(segments.get(0).getKind()).isEqualTo("text");
+        assertThat(segments.get(0).getText()).isEqualTo("展示文本");
+        assertThat(segments.get(1).getKind()).isEqualTo("thinking");
+        assertThat(segments.get(1).getText()).isEqualTo("思考");
         List<ChatEventLog> events = captureEvents();
         assertThat(events).hasSize(4);
         ChatEventLog userEvent = events.get(0);
@@ -119,7 +135,7 @@ class TurnFlushServiceTest {
 
         service.flushSuccess(acc);
 
-        verify(chatHistoryService, never()).addChatMessage(any(), any(), any(), any(), any());
+        verify(chatHistoryService, never()).addAiMessage(any(), any(), any(), any(), any());
         verify(eventService, never()).saveBatchEvents(anyList());
     }
 
@@ -130,7 +146,7 @@ class TurnFlushServiceTest {
 
         service.flushSuccess(acc);
 
-        verify(chatHistoryService, never()).addChatMessage(any(), any(), any(), any(), any());
+        verify(chatHistoryService, never()).addAiMessage(any(), any(), any(), any(), any());
         List<ChatEventLog> events = captureEvents();
         assertThat(events).hasSize(2);
         assertThat(events.get(1).getContent()).isEqualTo("最终");
@@ -140,15 +156,16 @@ class TurnFlushServiceTest {
     void flushSuccess_思考为空_历史与事件中的思考为null() {
         TurnAccumulator acc = accumulator();
         acc.appendDisplay("文本");
-        acc.appendThinking("");
+        acc.appendSegmentText("文本");
+        acc.appendSegmentThinking("");
         acc.addRound("", List.of(), "");
         acc.setFinalText("最终");
         acc.setFinalThinking("");
 
         service.flushSuccess(acc);
 
-        verify(chatHistoryService).addChatMessage(10L, "文本",
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, null);
+        verify(chatHistoryService).addAiMessage(eq(10L), eq("文本"), eq(20L),
+                eq("turn-1"), anyString());
         List<ChatEventLog> events = captureEvents();
         assertThat(events.get(1).getContent()).isNull();
         assertThat(events.get(1).getReasoningContent()).isNull();
@@ -159,13 +176,21 @@ class TurnFlushServiceTest {
     void flushError_写错误文案与ERROR事件() {
         TurnAccumulator acc = accumulator();
         acc.appendDisplay("部分输出");
-        acc.appendThinking("思考");
+        acc.appendSegmentText("部分输出");
+        acc.appendSegmentThinking("思考");
         acc.setFinalText("final");
 
         service.flushError(acc, "boom");
 
-        verify(chatHistoryService).addChatMessage(10L, "AI回复失败: boom",
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, "思考");
+        ArgumentCaptor<String> segmentsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(chatHistoryService).addAiMessage(eq(10L), eq("AI回复失败: boom"), eq(20L),
+                eq("turn-1"), segmentsCaptor.capture());
+        List<ChatHistorySegmentVO> segments = JSONUtil.toList(segmentsCaptor.getValue(), ChatHistorySegmentVO.class);
+        assertThat(segments).hasSize(3);
+        assertThat(segments.get(0).getText()).isEqualTo("部分输出");
+        assertThat(segments.get(1).getKind()).isEqualTo("thinking");
+        assertThat(segments.get(1).getText()).isEqualTo("思考");
+        assertThat(segments.get(2).getText()).isEqualTo("\n\nAI回复失败: boom");
         List<ChatEventLog> events = captureEvents();
         ChatEventLog finalEvent = events.get(events.size() - 1);
         assertThat(finalEvent.getEventType()).isEqualTo(ChatEventTypeEnum.ERROR.getValue());
@@ -179,8 +204,8 @@ class TurnFlushServiceTest {
 
         service.flushError(acc, "   ");
 
-        verify(chatHistoryService).addChatMessage(10L, "AI回复失败: unknown error",
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, null);
+        verify(chatHistoryService).addAiMessage(eq(10L), eq("AI回复失败: unknown error"), eq(20L),
+                eq("turn-1"), anyString());
         List<ChatEventLog> events = captureEvents();
         assertThat(events.get(events.size() - 1).getContent()).isEqualTo("unknown error");
     }
@@ -189,8 +214,9 @@ class TurnFlushServiceTest {
     void flushCancelled_首次写停止文案_重复调用幂等() {
         TurnAccumulator acc = accumulator();
         acc.appendDisplay("展示");
+        acc.appendSegmentText("展示");
         acc.appendModelText("模型");
-        acc.appendThinking("思考");
+        acc.appendSegmentThinking("思考");
         acc.setFinalThinking("最终思考");
 
         boolean first = service.flushCancelled(acc);
@@ -198,9 +224,16 @@ class TurnFlushServiceTest {
 
         assertThat(first).isTrue();
         assertThat(second).isFalse();
-        verify(chatHistoryService, times(1)).addChatMessage(10L,
-                "展示\n\n" + TurnFlushService.STOPPED_MARK,
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, "思考");
+        ArgumentCaptor<String> segmentsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(chatHistoryService, times(1)).addAiMessage(eq(10L),
+                eq("展示\n\n" + TurnFlushService.STOPPED_MARK), eq(20L), eq("turn-1"),
+                segmentsCaptor.capture());
+        List<ChatHistorySegmentVO> segments = JSONUtil.toList(segmentsCaptor.getValue(), ChatHistorySegmentVO.class);
+        assertThat(segments).hasSize(3);
+        assertThat(segments.get(0).getText()).isEqualTo("展示");
+        assertThat(segments.get(1).getKind()).isEqualTo("thinking");
+        assertThat(segments.get(1).getText()).isEqualTo("思考");
+        assertThat(segments.get(2).getText()).isEqualTo("\n\n" + TurnFlushService.STOPPED_MARK);
         List<ChatEventLog> events = captureEvents();
         ChatEventLog finalEvent = events.get(events.size() - 1);
         assertThat(finalEvent.getEventType()).isEqualTo(ChatEventTypeEnum.ASSISTANT_FINAL.getValue());
@@ -214,8 +247,8 @@ class TurnFlushServiceTest {
 
         assertThat(service.flushCancelled(acc)).isTrue();
 
-        verify(chatHistoryService).addChatMessage(10L, TurnFlushService.STOPPED_MARK,
-                ChatHistoryMessageTypeEnum.AI.getValue(), 20L, null);
+        verify(chatHistoryService).addAiMessage(eq(10L), eq(TurnFlushService.STOPPED_MARK), eq(20L),
+                eq("turn-1"), anyString());
         List<ChatEventLog> events = captureEvents();
         assertThat(events.get(events.size() - 1).getContent()).isEqualTo(TurnFlushService.STOPPED_MARK);
     }
@@ -268,6 +301,63 @@ class TurnFlushServiceTest {
         assertThatThrownBy(() -> service.flushSuccess(acc))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("turn-1");
+    }
+
+    @Test
+    void flushSuccess_保存提供商累计用量和真实调用次数() {
+        TurnAccumulator acc = accumulator();
+        acc.appendDisplay("文本");
+        acc.addRound("工具轮", List.of(), null);
+        acc.addResult("c1", "readFile", "结果");
+        acc.recordTerminalUsage(120L, 30L, 150L, 2, "deepseek-chat");
+
+        service.flushSuccess(acc);
+
+        ArgumentCaptor<ChatTurnUsage> captor = ArgumentCaptor.forClass(ChatTurnUsage.class);
+        verify(usageService).saveIfAbsent(captor.capture());
+        ChatTurnUsage usage = captor.getValue();
+        assertThat(usage.getTurnId()).isEqualTo("turn-1");
+        assertThat(usage.getAppId()).isEqualTo(10L);
+        assertThat(usage.getUserId()).isEqualTo(20L);
+        assertThat(usage.getInputTokens()).isEqualTo(120L);
+        assertThat(usage.getOutputTokens()).isEqualTo(30L);
+        assertThat(usage.getTotalTokens()).isEqualTo(150L);
+        assertThat(usage.getModelCallCount()).isEqualTo(2);
+        assertThat(usage.getToolCallCount()).isEqualTo(1);
+        assertThat(usage.getModelName()).isEqualTo("deepseek-chat");
+        assertThat(usage.getDurationMs()).isNotNegative();
+        assertThat(usage.getStatus()).isEqualTo(ChatTurnUsageStatusEnum.SUCCESS.getValue());
+    }
+
+    @Test
+    void flush_停止与失败_用量状态不冒充成功且缺失Token保持空() {
+        TurnAccumulator cancelled = accumulator();
+        service.flushCancelled(cancelled);
+        TurnAccumulator failed = new TurnAccumulator(10L, 20L, "turn-2", "html", "用户需求");
+        service.flushError(failed, "boom");
+
+        ArgumentCaptor<ChatTurnUsage> captor = ArgumentCaptor.forClass(ChatTurnUsage.class);
+        verify(usageService, times(2)).saveIfAbsent(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(ChatTurnUsage::getStatus)
+                .containsExactly(ChatTurnUsageStatusEnum.CANCELLED.getValue(),
+                        ChatTurnUsageStatusEnum.FAILED.getValue());
+        assertThat(captor.getAllValues()).allSatisfy(usage -> {
+            assertThat(usage.getInputTokens()).isNull();
+            assertThat(usage.getOutputTokens()).isNull();
+            assertThat(usage.getTotalTokens()).isNull();
+        });
+    }
+
+    @Test
+    void flushSuccess_没有终态响应_标记记录不完整() {
+        TurnAccumulator acc = accumulator();
+
+        service.flushSuccess(acc);
+
+        ArgumentCaptor<ChatTurnUsage> captor = ArgumentCaptor.forClass(ChatTurnUsage.class);
+        verify(usageService).saveIfAbsent(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(ChatTurnUsageStatusEnum.INCOMPLETE.getValue());
     }
 
     @Test

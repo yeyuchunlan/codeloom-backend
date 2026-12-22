@@ -1,6 +1,8 @@
 package com.yeyuchunlan.codeloombackend.generation.stream;
 
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistorySegmentVO;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -27,7 +29,8 @@ public class TurnAccumulator {
 
     private final StringBuilder modelTextBuilder = new StringBuilder();
 
-    private final StringBuilder thinkingBuilder = new StringBuilder();
+    @Getter(AccessLevel.NONE)
+    private final List<SegmentBuffer> segmentBuffers = new ArrayList<>();
 
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
@@ -40,6 +43,20 @@ public class TurnAccumulator {
     private String finalThinking;
 
     private int roundNo;
+
+    private int modelCallCount;
+
+    private Long inputTokens;
+
+    private Long outputTokens;
+
+    private Long totalTokens;
+
+    private String modelName;
+
+    private boolean terminalUsageReported;
+
+    private final long startedAtNanos = System.nanoTime();
 
     public TurnAccumulator(long appId, long userId, String turnId, String codeGenType, String userMessage) {
         this.appId = appId;
@@ -88,20 +105,63 @@ public class TurnAccumulator {
         return cancelled.compareAndSet(false, true);
     }
 
-    /**
-     * 追加深度思考增量（每轮所有思考合并为一条）。
-     */
-    public void appendThinking(String chunk) {
-        if (chunk != null && !chunk.isEmpty()) {
-            thinkingBuilder.append(chunk);
+    public void appendSegmentText(String chunk) {
+        appendSegmentText("text", chunk);
+    }
+
+    public void appendSegmentThinking(String chunk) {
+        appendSegmentText("thinking", chunk);
+    }
+
+    private void appendSegmentText(String kind, String chunk) {
+        if (chunk == null || chunk.isEmpty()) {
+            return;
+        }
+        if (!segmentBuffers.isEmpty()) {
+            SegmentBuffer tail = segmentBuffers.get(segmentBuffers.size() - 1);
+            if (kind.equals(tail.kind)) {
+                tail.appendText(chunk);
+                return;
+            }
+        }
+        SegmentBuffer segment = new SegmentBuffer(kind);
+        segment.appendText(chunk);
+        segmentBuffers.add(segment);
+    }
+
+    public void upsertSegmentAction(ChatHistorySegmentVO incoming) {
+        SegmentBuffer existing = null;
+        if (incoming.getId() != null) {
+            for (SegmentBuffer segment : segmentBuffers) {
+                if ("action".equals(segment.kind) && incoming.getId().equals(segment.id)) {
+                    existing = segment;
+                    break;
+                }
+            }
+        }
+        if (existing == null) {
+            SegmentBuffer segment = new SegmentBuffer(incoming.getKind());
+            segment.updateAction(incoming);
+            segmentBuffers.add(segment);
+            return;
+        }
+        existing.updateAction(incoming);
+    }
+
+    public void failPendingSegmentActions() {
+        for (SegmentBuffer segment : segmentBuffers) {
+            if ("action".equals(segment.kind) && "pending".equals(segment.state)) {
+                segment.state = "failed";
+            }
         }
     }
 
-    /**
-     * 合并后的深度思考文本。
-     */
-    public String getThinking() {
-        return thinkingBuilder.toString();
+    public List<ChatHistorySegmentVO> getDisplaySegments() {
+        List<ChatHistorySegmentVO> result = new ArrayList<>(segmentBuffers.size());
+        for (SegmentBuffer segment : segmentBuffers) {
+            result.add(segment.toView());
+        }
+        return result;
     }
 
     /**
@@ -131,6 +191,72 @@ public class TurnAccumulator {
      */
     public void addResult(String toolCallId, String toolName, String result) {
         results.add(new ToolResult(roundNo, toolCallId, toolName, result));
+    }
+
+    /**
+     * 记录提供商对整轮的最终累计用量；缺失的计数字段保持 null。
+     */
+    public void recordTerminalUsage(Long inputTokens, Long outputTokens, Long totalTokens,
+                                    Integer modelCallCount, String modelName) {
+        this.inputTokens = inputTokens;
+        this.outputTokens = outputTokens;
+        this.totalTokens = totalTokens;
+        this.modelCallCount = modelCallCount == null ? 0 : modelCallCount;
+        this.modelName = modelName;
+        this.terminalUsageReported = true;
+    }
+
+    public int getCompletedModelCallCount() {
+        return Math.max(modelCallCount, rounds.size());
+    }
+
+    public long getDurationMs() {
+        return (System.nanoTime() - startedAtNanos) / 1_000_000;
+    }
+
+    private static final class SegmentBuffer {
+
+        private final String kind;
+        private final StringBuilder text = new StringBuilder();
+        private String id;
+        private String name;
+        private String action;
+        private String path;
+        private Long size;
+        private String summary;
+        private String state;
+
+        private SegmentBuffer(String kind) {
+            this.kind = kind;
+        }
+
+        private void appendText(String chunk) {
+            text.append(chunk);
+        }
+
+        private void updateAction(ChatHistorySegmentVO incoming) {
+            id = incoming.getId();
+            name = incoming.getName();
+            action = incoming.getAction();
+            path = incoming.getPath();
+            size = incoming.getSize();
+            summary = incoming.getSummary();
+            state = incoming.getState();
+        }
+
+        private ChatHistorySegmentVO toView() {
+            return ChatHistorySegmentVO.builder()
+                    .kind(kind)
+                    .text(text.isEmpty() ? null : text.toString())
+                    .id(id)
+                    .name(name)
+                    .action(action)
+                    .path(path)
+                    .size(size)
+                    .summary(summary)
+                    .state(state)
+                    .build();
+        }
     }
 
     @Getter

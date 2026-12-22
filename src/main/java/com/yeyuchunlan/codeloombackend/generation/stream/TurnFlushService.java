@@ -6,10 +6,12 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.yeyuchunlan.codeloombackend.generation.stream.TurnAccumulator;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatTurnUsage;
 import com.yeyuchunlan.codeloombackend.model.enums.ChatEventTypeEnum;
-import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
+import com.yeyuchunlan.codeloombackend.model.enums.ChatTurnUsageStatusEnum;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import com.yeyuchunlan.codeloombackend.service.ChatHistoryService;
+import com.yeyuchunlan.codeloombackend.service.ChatTurnUsageService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,9 @@ public class TurnFlushService {
 
     @Resource
     private ChatEventLogService chatEventLogService;
+
+    @Resource
+    private ChatTurnUsageService chatTurnUsageService;
 
     @Resource
     private AppMapper appMapper;
@@ -83,16 +88,47 @@ public class TurnFlushService {
             return;
         }
         boolean failed = StrUtil.isNotBlank(errorMessage);
-        String thinking = StrUtil.emptyToNull(accumulator.getThinking());
 
         // chat_history：只写 AI 行；失败时沿用现状文案，停止时追加尾注
         String aiText = failed ? "AI回复失败: " + errorMessage
                 : stopped ? stoppedText(accumulator.getDisplay())
                 : accumulator.getDisplay();
         if (StrUtil.isNotBlank(aiText)) {
-            chatHistoryService.addChatMessage(accumulator.getAppId(), aiText,
-                    ChatHistoryMessageTypeEnum.AI.getValue(), accumulator.getUserId(), thinking);
+            accumulator.failPendingSegmentActions();
+            if (failed) {
+                accumulator.appendSegmentText(accumulator.getDisplaySegments().isEmpty()
+                        ? aiText : "\n\n" + aiText);
+            } else if (stopped) {
+                if (accumulator.getDisplaySegments().isEmpty()) {
+                    accumulator.appendSegmentText(aiText);
+                } else {
+                    accumulator.appendSegmentText("\n\n" + STOPPED_MARK);
+                }
+            } else if (accumulator.getDisplaySegments().isEmpty()) {
+                accumulator.appendSegmentText(aiText);
+            }
+            String displaySegments = JSONUtil.toJsonStr(accumulator.getDisplaySegments());
+            chatHistoryService.addAiMessage(accumulator.getAppId(), aiText, accumulator.getUserId(),
+                    accumulator.getTurnId(), displaySegments);
         }
+
+        ChatTurnUsageStatusEnum status = failed ? ChatTurnUsageStatusEnum.FAILED
+                : stopped ? ChatTurnUsageStatusEnum.CANCELLED
+                : accumulator.isTerminalUsageReported() ? ChatTurnUsageStatusEnum.SUCCESS
+                : ChatTurnUsageStatusEnum.INCOMPLETE;
+        chatTurnUsageService.saveIfAbsent(ChatTurnUsage.builder()
+                .turnId(accumulator.getTurnId())
+                .appId(accumulator.getAppId())
+                .userId(accumulator.getUserId())
+                .inputTokens(accumulator.getInputTokens())
+                .outputTokens(accumulator.getOutputTokens())
+                .totalTokens(accumulator.getTotalTokens())
+                .modelCallCount(accumulator.getCompletedModelCallCount())
+                .toolCallCount(accumulator.getResults().size())
+                .modelName(StrUtil.emptyToNull(accumulator.getModelName()))
+                .durationMs(accumulator.getDurationMs())
+                .status(status.getValue())
+                .build());
 
         // chat_event_log：按轮结构化批量写
         List<ChatEventLog> events = new ArrayList<>();

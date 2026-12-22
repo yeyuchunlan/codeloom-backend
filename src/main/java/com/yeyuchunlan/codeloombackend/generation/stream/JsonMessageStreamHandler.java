@@ -12,6 +12,7 @@ import com.yeyuchunlan.codeloombackend.generation.message.ThinkingMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolExecutedMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRequestMessage;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
+import com.yeyuchunlan.codeloombackend.generation.message.TurnUsageMessage;
 import com.yeyuchunlan.codeloombackend.generation.tool.BaseTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.FileDeleteTool;
 import com.yeyuchunlan.codeloombackend.generation.tool.EditFileTool;
@@ -20,6 +21,7 @@ import com.yeyuchunlan.codeloombackend.generation.tool.ToolManager;
 import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
 import com.yeyuchunlan.codeloombackend.generation.stream.TurnFlushService;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
+import com.yeyuchunlan.codeloombackend.model.vo.ChatHistorySegmentVO;
 import com.yeyuchunlan.codeloombackend.service.ChatEventLogService;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -155,13 +157,14 @@ public class JsonMessageStreamHandler {
                 String data = aiMessage.getData();
                 accumulator.appendDisplay(data);
                 accumulator.appendModelText(data);
+                accumulator.appendSegmentText(data);
                 return data;
             }
             case THINKING -> {
-                // 深度思考：进累加器用于落库/回放，同时原样转发给前端展示
+                // 深度思考进入展示分段，同时原样转发给前端
                 ThinkingMessage thinkingMessage = JSONUtil.toBean(chunk, ThinkingMessage.class);
                 String data = thinkingMessage.getData();
-                accumulator.appendThinking(data);
+                accumulator.appendSegmentThinking(data);
                 return chunk;
             }
             case FILE_STREAM -> {
@@ -181,6 +184,24 @@ public class JsonMessageStreamHandler {
                 accumulator.setFinalThinking(finalTextMessage.getThinking());
                 return "";
             }
+            case TURN_USAGE -> {
+                TurnUsageMessage usage = JSONUtil.toBean(chunk, TurnUsageMessage.class);
+                accumulator.recordTerminalUsage(usage.getInputTokens(), usage.getOutputTokens(),
+                        usage.getTotalTokens(), usage.getModelCallCount(), usage.getModelName());
+                JSONObject json = JSONUtil.createObj()
+                        .set("type", StreamMessageTypeEnum.TURN_USAGE.getValue())
+                        .set("turnId", accumulator.getTurnId())
+                        .set("inputTokens", usage.getInputTokens())
+                        .set("outputTokens", usage.getOutputTokens())
+                        .set("totalTokens", usage.getTotalTokens())
+                        .set("modelCallCount", accumulator.getCompletedModelCallCount())
+                        .set("toolCallCount", accumulator.getResults().size())
+                        .set("modelName", usage.getModelName())
+                        .set("durationMs", accumulator.getDurationMs())
+                        .set("status", appGenerationRegistry.isCancelled(accumulator.getTurnId())
+                                ? "cancelled" : "success");
+                return json.toString();
+            }
             case TOOL_REQUEST -> {
                 ToolRequestMessage toolRequestMessage = JSONUtil.toBean(chunk, ToolRequestMessage.class);
                 String toolId = toolRequestMessage.getId();
@@ -190,6 +211,7 @@ public class JsonMessageStreamHandler {
                 }
                 seenToolIds.add(toolId);
                 ToolAction action = resolveAction(toolName, parseArguments(toolRequestMessage.getArguments()));
+                accumulator.upsertSegmentAction(displayActionSegment(toolId, toolName, "pending", action));
                 return toolActionJson(toolId, toolName, "pending", action, "正在" + action.summary());
             }
             case TOOL_EXECUTED -> {
@@ -202,8 +224,10 @@ public class JsonMessageStreamHandler {
                     codeChanged.set(true);
                 }
                 ToolAction action = resolveAction(toolName, arguments);
-                accumulator.appendDisplay(String.format("\n\n%s\n\n", action.displayLine()));
+                accumulator.appendDisplay(String.format("\n\n%s\n\n", action.summary()));
                 accumulator.addResult(toolExecutedMessage.getId(), toolName, toolExecutedMessage.getResult());
+                accumulator.upsertSegmentAction(
+                        displayActionSegment(toolExecutedMessage.getId(), toolName, "done", action));
                 return toolActionJson(toolExecutedMessage.getId(), toolName, "done", action, action.summary());
             }
             default -> {
@@ -214,14 +238,9 @@ public class JsonMessageStreamHandler {
     }
 
     /**
-     * 工具动作视图：action 供前端选图标/跳转；summary 供展示与历史；displayLine 带机器可读尾标记。
+     * 工具动作视图：action 供前端选图标/跳转，summary 供展示与历史。
      */
     private record ToolAction(String action, String path, Long size, String summary) {
-
-        String displayLine() {
-            String marker = "⟦" + action + (path != null ? ":" + path : "") + "⟧";
-            return summary + " " + marker;
-        }
     }
 
     private JSONObject parseArguments(String arguments) {
@@ -318,5 +337,18 @@ public class JsonMessageStreamHandler {
             json.set("size", action.size());
         }
         return json.toString();
+    }
+
+    private ChatHistorySegmentVO displayActionSegment(String id, String name, String state, ToolAction action) {
+        return ChatHistorySegmentVO.builder()
+                .kind("action")
+                .id(id)
+                .name(name)
+                .action(action.action())
+                .path(action.path())
+                .size(action.size())
+                .summary(action.summary())
+                .state(state)
+                .build();
     }
 }

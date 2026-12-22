@@ -11,7 +11,6 @@ import com.yeyuchunlan.codeloombackend.generation.stream.StreamHandlerExecutor;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
-import com.yeyuchunlan.codeloombackend.model.enums.ChatHistoryMessageTypeEnum;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import com.yeyuchunlan.codeloombackend.service.AppBuildService;
 import com.yeyuchunlan.codeloombackend.service.AppChatService;
@@ -90,8 +89,8 @@ public class AppChatServiceImpl implements AppChatService {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUEST, "当前生成任务较多，请稍后再试");
         }
         try {
-            chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
             String turnId = IdUtil.fastSimpleUUID();
+            chatHistoryService.addUserMessage(appId, message, loginUser.getId(), turnId);
             appGenerationRegistry.begin(appId, turnId);
             Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId, turnId);
             // 记录本次回复是否真的执行过写文件/改文件/删文件

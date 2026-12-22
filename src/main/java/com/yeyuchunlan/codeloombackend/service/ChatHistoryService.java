@@ -21,27 +21,14 @@ import java.util.List;
 public interface ChatHistoryService extends IService<ChatHistory> {
 
     /**
-     * 添加对话消息。
-     *
-     * @param appId     应用 ID
-     * @param message   消息
-     * @param messageType 消息类型
-     * @param userId    用户 ID
-     * @return 是否添加成功
+     * 新增用户消息。
      */
-    boolean addChatMessage(Long appId, String message, String messageType, Long userId);
+    boolean addUserMessage(Long appId, String message, Long userId, String turnId);
 
     /**
-     * 新增对话消息（可携带深度思考）。
-     *
-     * @param appId            应用 ID
-     * @param message          消息内容
-     * @param messageType      消息类型
-     * @param userId           用户 ID
-     * @param reasoningContent 深度思考，无则为 null
-     * @return 是否成功
+     * 新增 AI 回复，携带完整展示分段与所属轮次。
      */
-    boolean addChatMessage(Long appId, String message, String messageType, Long userId, String reasoningContent);
+    boolean addAiMessage(Long appId, String message, Long userId, String turnId, String displaySegments);
 
     /**
      * 根据应用 ID删除对话消息。

@@ -322,23 +322,6 @@ class ChatMemoryReplayServiceImplTest {
     }
 
     @Test
-    void rebuild_摘要无summaryUpToId_使用摘要自身id作为边界() {
-        ChatEventLog summary = ChatEventLog.builder()
-                .id(50L).appId(10L).eventType(ChatEventTypeEnum.CONTEXT_SUMMARY.getValue())
-                .content("old summary").build();
-        when(eventService.getLatestSummary(10L)).thenReturn(summary);
-        when(eventService.listForReplayDesc(eq(10L), eq(50L), isNull(), anyInt())).thenReturn(List.of());
-
-        int count = service.rebuild(10, chatMemory, 100);
-
-        assertThat(count).isEqualTo(1);
-        verify(eventService).listForReplayDesc(10L, 50L, null, 100);
-        List<ChatMessage> messages = captureMessages();
-        assertThat(messages).hasSize(1);
-        assertThat(((UserMessage) messages.get(0)).singleText()).contains("old summary");
-    }
-
-    @Test
     void rebuild_摘要内容为空白_忽略摘要() {
         ChatEventLog summary = ChatEventLog.builder()
                 .id(50L).appId(10L).eventType(ChatEventTypeEnum.CONTEXT_SUMMARY.getValue())
