@@ -14,7 +14,6 @@ import com.yeyuchunlan.codeloombackend.generation.memory.ChatMemoryReplayService
 import com.yeyuchunlan.codeloombackend.utils.SpringContextUtil;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.ChatMemory;
-import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.memory.chat.TokenWindowChatMemory;
 import dev.langchain4j.model.TokenCountEstimator;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -58,7 +57,7 @@ public class AiCodeGeneratorServiceFactory {
      * 本应用的并发锁（Semaphore）由调用方（AppChatServiceImpl）持有，构建期间无并发写。
      */
     private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType) {
-        ChatMemory chatMemory = buildChatMemory(appId, codeGenType);
+        ChatMemory chatMemory = buildChatMemory(appId);
         // 构建前一次性修复 Redis 残留，空则从事件表回放
         memoryPairingRepair.repairAndPersist(chatMemory.id(), redisChatMemoryStore);
         if (chatMemory.messages().isEmpty()) {
@@ -79,21 +78,9 @@ public class AiCodeGeneratorServiceFactory {
     }
 
     /**
-     * token 模式（默认）按预算滑窗；message 模式按条数。
-     * system 固定头部受保护（alwaysKeepSystemMessageFirst）。
+     * 按 token 预算滑窗，system 固定头部受保护（alwaysKeepSystemMessageFirst）。
      */
-    private ChatMemory buildChatMemory(long appId, CodeGenTypeEnum codeGenType) {
-        if ("message".equalsIgnoreCase(memoryProperties.getWindowMode())) {
-            int maxMessages = codeGenType == CodeGenTypeEnum.VUE_PROJECT
-                    ? memoryProperties.getMaxMessagesVue()
-                    : memoryProperties.getMaxMessagesDefault();
-            return MessageWindowChatMemory.builder()
-                    .id(appId)
-                    .chatMemoryStore(redisChatMemoryStore)
-                    .maxMessages(maxMessages)
-                    .alwaysKeepSystemMessageFirst(true)
-                    .build();
-        }
+    private ChatMemory buildChatMemory(long appId) {
         return TokenWindowChatMemory.builder()
                 .id(appId)
                 .chatMemoryStore(redisChatMemoryStore)

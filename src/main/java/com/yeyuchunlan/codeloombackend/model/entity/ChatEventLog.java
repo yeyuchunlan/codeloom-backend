@@ -102,7 +102,7 @@ public class ChatEventLog implements Serializable {
     private String toolName;
 
     /**
-     * TOOL_RESULT：工具执行结果（写库前按配置截断）
+     * TOOL_RESULT：工具返回完整结果
      */
     @Column("toolResult")
     private String toolResult;

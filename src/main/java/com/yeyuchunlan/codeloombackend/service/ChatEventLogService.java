@@ -64,7 +64,7 @@ public interface ChatEventLogService extends IService<ChatEventLog> {
      * @param keepCount 保留条数
      * @return 是否发生删除
      */
-    boolean deleteOlderThan(Long appId, int keepCount);
+    boolean softDeleteOlderThan(Long appId, int keepCount);
 
     /**
      * 管理端事件应用摘要分页（按应用聚合，只含有事件的应用）。

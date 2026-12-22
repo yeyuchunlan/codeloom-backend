@@ -1,6 +1,5 @@
 package com.yeyuchunlan.codeloombackend.service.impl;
 
-import com.mybatisflex.core.logicdelete.LogicDeleteManager;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryConditionBuilder;
 import com.mybatisflex.core.query.QueryWrapper;
@@ -17,7 +16,6 @@ import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -142,60 +140,69 @@ class ChatEventLogServiceImplTest {
     }
 
     @Test
-    void deleteOlderThan_参数非法_返回false() {
-        assertThat(service.deleteOlderThan(null, 10)).isFalse();
-        assertThat(service.deleteOlderThan(0L, 10)).isFalse();
-        assertThat(service.deleteOlderThan(10L, 0)).isFalse();
+    void softDeleteOlderThan_参数非法_返回false() {
+        assertThat(service.softDeleteOlderThan(null, 10)).isFalse();
+        assertThat(service.softDeleteOlderThan(0L, 10)).isFalse();
+        assertThat(service.softDeleteOlderThan(10L, 0)).isFalse();
         verify(mapper, never()).selectOneByQuery(any(QueryWrapper.class));
-        verify(mapper, never()).deleteByQuery(any(QueryWrapper.class));
     }
 
     @Test
-    void deleteOlderThan_事件数不足保留条数_返回false且不删除() {
+    void softDeleteOlderThan_事件数不足保留条数_返回false且不删除() {
         when(mapper.selectOneByQuery(any(QueryWrapper.class))).thenReturn(null);
 
-        assertThat(service.deleteOlderThan(10L, 5)).isFalse();
+        assertThat(service.softDeleteOlderThan(10L, 5)).isFalse();
         verify(mapper, never()).deleteByQuery(any(QueryWrapper.class));
     }
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void deleteOlderThan_正常_物理删除早于阈值的记录() {
+    void softDeleteOlderThan_正常_逻辑删除早于阈值的记录() {
         ChatEventLog threshold = ChatEventLog.builder().id(100L).build();
-        when(mapper.selectOneByQuery(any(QueryWrapper.class))).thenReturn(threshold).thenReturn(null);
-        when(mapper.deleteByQuery(any(QueryWrapper.class))).thenReturn(1);
-        try (MockedStatic<LogicDeleteManager> logic = mockStatic(LogicDeleteManager.class)) {
-            logic.when(() -> LogicDeleteManager.execWithoutLogicDelete(org.mockito.ArgumentMatchers.<Supplier<Object>>any()))
-                    .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
+        when(mapper.selectOneByQuery(any(QueryWrapper.class))).thenReturn(threshold);
+        try (MockedStatic<UpdateChain> update = mockStatic(UpdateChain.class)) {
+            UpdateChain chain = mock(UpdateChain.class);
+            QueryConditionBuilder builder = mock(QueryConditionBuilder.class);
+            update.when(() -> UpdateChain.of(ChatEventLog.class)).thenReturn(chain);
+            when(chain.set(any(com.mybatisflex.core.util.LambdaGetter.class), any())).thenReturn(chain);
+            when(chain.where(any(com.mybatisflex.core.util.LambdaGetter.class))).thenReturn(builder);
+            when(builder.eq(10L)).thenReturn(chain);
+            when(chain.and(any(com.mybatisflex.core.util.LambdaGetter.class))).thenReturn(builder);
+            when(builder.lt(100L)).thenReturn(chain);
+            when(chain.update()).thenReturn(true);
 
-            boolean result = service.deleteOlderThan(10L, 5);
+            boolean result = service.softDeleteOlderThan(10L, 5);
 
             assertThat(result).isTrue();
-            ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-            verify(mapper).deleteByQuery(captor.capture());
-            String sql = captor.getValue().toSQL();
-            assertThat(sql).contains("appId").contains("10").contains("id").contains("100");
+            verify(builder).eq(10L);
+            verify(builder).lt(100L);
+            verify(chain).update();
+            verify(mapper, never()).deleteByQuery(any(QueryWrapper.class));
         }
     }
 
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
-    void deleteOlderThan_存在最新摘要_删除下界调整为摘要id() {
+    void softDeleteOlderThan_存在最新摘要_删除下界调整为摘要id() {
         ChatEventLog threshold = ChatEventLog.builder().id(100L).build();
         ChatEventLog summary = ChatEventLog.builder().id(80L).build();
         when(mapper.selectOneByQuery(any(QueryWrapper.class))).thenReturn(threshold).thenReturn(summary);
-        when(mapper.deleteByQuery(any(QueryWrapper.class))).thenReturn(1);
-        try (MockedStatic<LogicDeleteManager> logic = mockStatic(LogicDeleteManager.class)) {
-            logic.when(() -> LogicDeleteManager.execWithoutLogicDelete(org.mockito.ArgumentMatchers.<Supplier<Object>>any()))
-                    .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
+        try (MockedStatic<UpdateChain> update = mockStatic(UpdateChain.class)) {
+            UpdateChain chain = mock(UpdateChain.class);
+            QueryConditionBuilder builder = mock(QueryConditionBuilder.class);
+            update.when(() -> UpdateChain.of(ChatEventLog.class)).thenReturn(chain);
+            when(chain.set(any(com.mybatisflex.core.util.LambdaGetter.class), any())).thenReturn(chain);
+            when(chain.where(any(com.mybatisflex.core.util.LambdaGetter.class))).thenReturn(builder);
+            when(builder.eq(10L)).thenReturn(chain);
+            when(chain.and(any(com.mybatisflex.core.util.LambdaGetter.class))).thenReturn(builder);
+            when(builder.lt(80L)).thenReturn(chain);
+            when(chain.update()).thenReturn(true);
 
-            boolean result = service.deleteOlderThan(10L, 5);
+            boolean result = service.softDeleteOlderThan(10L, 5);
 
             assertThat(result).isTrue();
-            ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
-            verify(mapper).deleteByQuery(captor.capture());
-            String sql = captor.getValue().toSQL();
-            assertThat(sql).contains("80").doesNotContain("100");
+            verify(builder).lt(80L);
+            verify(builder, never()).lt(100L);
         }
     }
 

@@ -47,32 +47,31 @@ public class ChatMemoryReplayServiceImpl implements ChatMemoryReplayService {
     @Resource
     private TokenCountEstimator tokenCountEstimator;
 
+    @Resource
+    private ToolResultMicroCompactor toolResultMicroCompactor;
+
     @Override
     public int rebuild(long appId, ChatMemory chatMemory, int maxEvents) {
         try {
             ChatEventLog summary = chatEventLogService.getLatestSummary(appId);
-            List<ChatMessage> messages = new ArrayList<>();
+            List<ChatMessage> summaryMessages = new ArrayList<>();
             Long afterId = null;
-            int budget = memoryProperties.getMaxTokens();
             if (summary != null && StrUtil.isNotBlank(summary.getContent())) {
-                // 有摘要：摘要占用的预算先扣掉，其余留给边界后的增量
                 String summaryText = ContextCompactionService.SUMMARY_MARKER + "\n\n" + summary.getContent();
-                messages.add(UserMessage.from(summaryText));
-                budget -= tokenCountEstimator.estimateTokenCountInText(summaryText);
+                summaryMessages.add(UserMessage.from(summaryText));
                 afterId = summary.getSummaryUpToId() == null
                         ? summary.getId() : summary.getSummaryUpToId();
             }
-            List<ChatEventLog> events = loadWithinBudget(appId, afterId, maxEvents, budget);
-            int start = events.isEmpty() ? -1 : findFirstUserMessage(events);
-            if (start >= 0) {
-                messages.addAll(toMessages(events.subList(start, events.size())));
-            }
+            ReplayTurns replayTurns = loadTurnsWithinBudget(appId, afterId, maxEvents, summaryMessages);
+            List<ChatMessage> messages = assembleMessages(summaryMessages, replayTurns.newestFirstTurns());
+            messages = toolResultMicroCompactor.compactIfNeeded(messages);
             if (messages.isEmpty()) {
                 return 0;
             }
             chatMemory.set(messages);
-            log.info("记忆回放完成, appId={}, 含摘要={}, events={}, messages={}",
-                    appId, summary != null, start < 0 ? 0 : events.size() - start, messages.size());
+            log.info("记忆回放完成, appId={}, 含摘要={}, events={}, turns={}, messages={}",
+                    appId, summary != null, replayTurns.eventCount(), replayTurns.newestFirstTurns().size(),
+                    messages.size());
             return messages.size();
         } catch (Exception e) {
             log.error("记忆回放失败, appId={}", appId, e);
@@ -81,49 +80,64 @@ public class ChatMemoryReplayServiceImpl implements ChatMemoryReplayService {
     }
 
     /**
-     * 从最新事件往回分页累加，直到达到 token 预算或条数硬上限，再反转为正序。
-     * 与滑窗同口径，避免按条数截断导致轻会话提前丢历史。
+     * 从最新事件往回按完整轮次装载；超出预算时先微压缩，仍超出则丢弃最旧轮次。
      */
-    private List<ChatEventLog> loadWithinBudget(long appId, Long afterId, int maxEvents, int budget) {
-        List<ChatEventLog> newestFirst = new ArrayList<>();
+    private ReplayTurns loadTurnsWithinBudget(long appId, Long afterId, int maxEvents,
+                                             List<ChatMessage> summaryMessages) {
+        List<List<ChatMessage>> newestFirstTurns = new ArrayList<>();
+        List<ChatEventLog> pendingReverse = new ArrayList<>();
         Long beforeId = null;
-        int tokens = 0;
-        while (newestFirst.size() < maxEvents) {
-            int pageSize = Math.min(PAGE_SIZE, maxEvents - newestFirst.size());
+        int loadedEvents = 0;
+        int acceptedEvents = 0;
+        boolean budgetExceeded = false;
+        while (!budgetExceeded && loadedEvents < maxEvents) {
+            int pageSize = Math.min(PAGE_SIZE, maxEvents - loadedEvents);
             List<ChatEventLog> page = chatEventLogService.listForReplayDesc(appId, afterId, beforeId, pageSize);
             if (page.isEmpty()) {
                 break;
             }
             for (ChatEventLog event : page) {
-                newestFirst.add(event);
-                tokens += estimateTokens(event);
-                if (tokens >= budget) {
+                loadedEvents++;
+                pendingReverse.add(event);
+                if (!ChatEventTypeEnum.USER_MESSAGE.getValue().equals(event.getEventType())) {
+                    continue;
+                }
+                List<ChatEventLog> turnEvents = new ArrayList<>(pendingReverse);
+                Collections.reverse(turnEvents);
+                pendingReverse.clear();
+                List<ChatMessage> turnMessages = toMessages(turnEvents);
+                if (turnMessages.isEmpty()) {
+                    continue;
+                }
+                newestFirstTurns.add(turnMessages);
+                List<ChatMessage> candidate = assembleMessages(summaryMessages, newestFirstTurns);
+                candidate = toolResultMicroCompactor.compactIfNeeded(candidate);
+                if (estimateTokens(candidate) > memoryProperties.getMaxTokens()) {
+                    newestFirstTurns.remove(newestFirstTurns.size() - 1);
+                    budgetExceeded = true;
                     break;
                 }
+                acceptedEvents += turnEvents.size();
             }
             beforeId = page.get(page.size() - 1).getId();
-            if (tokens >= budget || page.size() < pageSize) {
+            if (page.size() < pageSize) {
                 break;
             }
         }
-        Collections.reverse(newestFirst);
-        return newestFirst;
+        return new ReplayTurns(newestFirstTurns, acceptedEvents);
     }
 
-    private int estimateTokens(ChatEventLog event) {
-        return tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getContent()))
-                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getReasoningContent()))
-                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getToolCalls()))
-                + tokenCountEstimator.estimateTokenCountInText(StrUtil.nullToEmpty(event.getToolResult()));
-    }
-
-    private int findFirstUserMessage(List<ChatEventLog> events) {
-        for (int i = 0; i < events.size(); i++) {
-            if (ChatEventTypeEnum.USER_MESSAGE.getValue().equals(events.get(i).getEventType())) {
-                return i;
-            }
+    private List<ChatMessage> assembleMessages(List<ChatMessage> summaryMessages,
+                                                List<List<ChatMessage>> newestFirstTurns) {
+        List<ChatMessage> messages = new ArrayList<>(summaryMessages);
+        for (int i = newestFirstTurns.size() - 1; i >= 0; i--) {
+            messages.addAll(newestFirstTurns.get(i));
         }
-        return -1;
+        return messages;
+    }
+
+    private int estimateTokens(List<ChatMessage> messages) {
+        return tokenCountEstimator.estimateTokenCountInMessages(messages);
     }
 
     /**
@@ -222,5 +236,8 @@ public class ChatMemoryReplayServiceImpl implements ChatMemoryReplayService {
             return List.of();
         }
         return JSONUtil.parseArray(toolCallsJson).toList(ToolRoundMessage.ToolCallItem.class);
+    }
+
+    private record ReplayTurns(List<List<ChatMessage>> newestFirstTurns, int eventCount) {
     }
 }

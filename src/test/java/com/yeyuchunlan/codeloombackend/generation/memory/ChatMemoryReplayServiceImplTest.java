@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -39,6 +40,7 @@ class ChatMemoryReplayServiceImplTest {
     private ChatEventLogService eventService;
     private MemoryProperties properties;
     private TokenCountEstimator estimator;
+    private ToolResultMicroCompactor microCompactor;
     private ChatMemory chatMemory;
 
     @BeforeEach
@@ -48,13 +50,24 @@ class ChatMemoryReplayServiceImplTest {
         properties = new MemoryProperties();
         properties.setMaxTokens(100000);
         estimator = mock(TokenCountEstimator.class);
+        microCompactor = mock(ToolResultMicroCompactor.class);
         chatMemory = mock(ChatMemory.class);
         when(estimator.estimateTokenCountInText(anyString()))
                 .thenAnswer(invocation -> ((String) invocation.getArgument(0)).isEmpty() ? 0 : 1);
+        when(estimator.estimateTokenCountInMessages(any())).thenAnswer(invocation -> {
+            int count = 0;
+            Iterable<?> messages = invocation.getArgument(0);
+            for (Object ignored : messages) {
+                count++;
+            }
+            return count;
+        });
+        when(microCompactor.compactIfNeeded(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         ReflectionTestUtils.setField(service, "chatEventLogService", eventService);
         ReflectionTestUtils.setField(service, "memoryProperties", properties);
         ReflectionTestUtils.setField(service, "tokenCountEstimator", estimator);
+        ReflectionTestUtils.setField(service, "toolResultMicroCompactor", microCompactor);
     }
 
     private static ChatEventLog event(long id, String type, String content) {
@@ -342,7 +355,7 @@ class ChatMemoryReplayServiceImplTest {
 
     @Test
     void rebuild_摘要占用预算_预算耗尽时只回放最新事件() {
-        properties.setMaxTokens(2);
+        properties.setMaxTokens(3);
         ChatEventLog summary = ChatEventLog.builder()
                 .id(50L).appId(10L).eventType(ChatEventTypeEnum.CONTEXT_SUMMARY.getValue())
                 .content("old summary").summaryUpToId(0L).build();
@@ -396,6 +409,59 @@ class ChatMemoryReplayServiceImplTest {
 
         assertThat(count).isEqualTo(5);
         verify(eventService, times(1)).listForReplayDesc(anyLong(), any(), any(), anyInt());
+    }
+
+    @Test
+    void rebuild_超出预算时先微压缩并继续回放更早完整轮次() {
+        properties.setMaxTokens(80);
+        properties.setCompactTriggerRatio(0.5);
+        properties.setKeepRecentTurns(1);
+        properties.setMicroCompactMinChars(10);
+        ToolResultMicroCompactor realCompactor = new ToolResultMicroCompactor();
+        ReflectionTestUtils.setField(realCompactor, "memoryProperties", properties);
+        ReflectionTestUtils.setField(realCompactor, "tokenCountEstimator", estimator);
+        ReflectionTestUtils.setField(service, "toolResultMicroCompactor", realCompactor);
+        doAnswer(invocation -> {
+            int tokens = 0;
+            Iterable<ChatMessage> messages = invocation.getArgument(0);
+            for (ChatMessage message : messages) {
+                if (message instanceof ToolExecutionResultMessage result
+                        && "readFile".equals(result.toolName())) {
+                    tokens += result.text().length() / 10;
+                } else {
+                    tokens++;
+                }
+            }
+            return tokens;
+        }).when(estimator).estimateTokenCountInMessages(any());
+        String toolCalls = "[{\"id\":\"c1\",\"name\":\"readFile\","
+                + "\"arguments\":\"{\\\"relativeFilePath\\\":\\\"src/App.vue\\\"}\"}]";
+        String largeResult = "[文件 src/App.vue，共 400 行，本次 1-200 行]\n" + "代码\n".repeat(1000);
+        when(eventService.getLatestSummary(10L)).thenReturn(null);
+        when(eventService.listForReplayDesc(eq(10L), isNull(), isNull(), anyInt()))
+                .thenReturn(List.of(
+                        finalEvent(8, "最新完成"),
+                        user(7, "最新需求"),
+                        finalEvent(6, "工具轮完成"),
+                        toolResult(5, "c1", "readFile", largeResult),
+                        toolRound(4, "", toolCalls),
+                        user(3, "较早工具需求"),
+                        finalEvent(2, "早期完成"),
+                        user(1, "早期需求")));
+
+        int count = service.rebuild(10, chatMemory, 100);
+
+        assertThat(count).isEqualTo(8);
+        List<ChatMessage> messages = captureMessages();
+        assertThat(((UserMessage) messages.get(0)).singleText()).isEqualTo("早期需求");
+        ToolExecutionResultMessage compactedResult = messages.stream()
+                .filter(ToolExecutionResultMessage.class::isInstance)
+                .map(ToolExecutionResultMessage.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertThat(compactedResult.text())
+                .contains("src/App.vue")
+                .contains("正文已省略");
     }
 
     @Test

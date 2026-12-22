@@ -3,7 +3,6 @@ package com.yeyuchunlan.codeloombackend.generation.stream;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.query.QueryWrapper;
-import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
 import com.yeyuchunlan.codeloombackend.generation.stream.TurnAccumulator;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
@@ -37,9 +36,6 @@ public class TurnFlushService {
 
     @Resource
     private AppMapper appMapper;
-
-    @Resource
-    private MemoryProperties memoryProperties;
 
     /**
      * 成功收尾：写 chat_history 的 AI 行与事件日志。
@@ -120,7 +116,7 @@ public class TurnFlushService {
                         ChatEventTypeEnum.TOOL_RESULT.getValue())
                         .toolCallId(result.getToolCallId())
                         .toolName(result.getToolName())
-                        .toolResult(truncate(result.getResult()))
+                        .toolResult(result.getResult())
                         .build());
             }
         }
@@ -154,14 +150,4 @@ public class TurnFlushService {
                 .userId(accumulator.getUserId());
     }
 
-    private String truncate(String text) {
-        if (text == null) {
-            return null;
-        }
-        int maxChars = memoryProperties.getToolResultMaxChars();
-        return text.length() > maxChars
-                ? text.substring(0, maxChars)
-                        + "\n...[内容过长已截断，如需完整内容请重新调用 readFile 读取该文件]"
-                : text;
-    }
 }

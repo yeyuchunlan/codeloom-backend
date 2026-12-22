@@ -24,10 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.util.DigestUtils;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -63,10 +61,6 @@ class UserServiceImplTest {
         ReflectionTestUtils.setField(service, "imageAssetManager", imageAssetManager);
         ReflectionTestUtils.setField(service, "cosClientConfig", cosClientConfig);
         ReflectionTestUtils.setField(service, "uploadProperties", uploadProperties);
-    }
-
-    private static String md5(String raw) {
-        return DigestUtils.md5DigestAsHex(("yupi" + raw).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void assertBizError(Runnable action, ErrorCode code, String messagePart) {
@@ -208,31 +202,11 @@ class UserServiceImplTest {
     }
 
     @Test
-    void userLogin_旧MD5密码正确_登录成功并升级为BCrypt() {
-        User user = User.builder().id(5L).userAccount("abcd").userPassword(md5("password1")).build();
-        when(mapper.selectOneByQuery(any())).thenReturn(user);
-        when(mapper.update(any(User.class), eq(true))).thenReturn(1);
-        HttpSession session = mock(HttpSession.class);
-
-        LoginUserVO vo = service.userLogin("abcd", "password1", requestWithSession(session));
-
-        assertThat(vo.getId()).isEqualTo(5L);
-        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-        verify(mapper).update(captor.capture(), eq(true));
-        User upgraded = captor.getValue();
-        assertThat(upgraded.getId()).isEqualTo(5L);
-        assertThat(upgraded.getUserPassword()).startsWith("$2");
-        assertThat(BCrypt.checkpw("password1", upgraded.getUserPassword())).isTrue();
-        assertThat(upgraded.getUpdateTime()).isNotNull();
-        verify(session).setAttribute(UserConstant.USER_LOGIN_STATE, user);
-    }
-
-    @Test
-    void userLogin_旧MD5密码错误_抛参数异常且不升级() {
-        User user = User.builder().id(5L).userAccount("abcd").userPassword(md5("password1")).build();
+    void userLogin_非BCrypt密码_拒绝登录且不升级() {
+        User user = User.builder().id(5L).userAccount("abcd").userPassword("invalid-password-hash").build();
         when(mapper.selectOneByQuery(any())).thenReturn(user);
 
-        assertBizError(() -> service.userLogin("abcd", "wrong-password", mock(HttpServletRequest.class)),
+        assertBizError(() -> service.userLogin("abcd", "password1", mock(HttpServletRequest.class)),
                 ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
         verify(mapper, never()).update(any(User.class), eq(true));
     }
@@ -339,7 +313,8 @@ class UserServiceImplTest {
 
     @Test
     void changePassword_成功_保存新密码BCrypt哈希() {
-        User user = User.builder().id(5L).userPassword(md5("old-password")).build();
+        User user = User.builder().id(5L)
+                .userPassword(BCrypt.hashpw("old-password", BCrypt.gensalt())).build();
         when(mapper.selectOneById(5L)).thenReturn(user);
         when(mapper.update(any(User.class), eq(true))).thenReturn(1);
 

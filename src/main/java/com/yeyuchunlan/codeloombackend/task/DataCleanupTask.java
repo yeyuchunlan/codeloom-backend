@@ -12,6 +12,7 @@ import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.mapper.UserMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import jakarta.annotation.Resource;
@@ -33,6 +34,8 @@ import java.util.List;
 @Component
 @ConditionalOnProperty(prefix = "codeloom.cleanup", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class DataCleanupTask {
+
+    private static final int EVENT_PURGE_BATCH_SIZE = 500;
 
     @Value("${codeloom.cleanup.retention-days:30}")
     private int retentionDays;
@@ -62,8 +65,38 @@ public class DataCleanupTask {
     @Scheduled(cron = "${codeloom.cleanup.cron:0 0 3 * * ?}")
     public void cleanup() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
+        cleanupEvents(cutoff);
         cleanupApps(cutoff);
         cleanupUsers(cutoff);
+    }
+
+    private void cleanupEvents(LocalDateTime cutoff) {
+        int totalDeleted = 0;
+        while (true) {
+            List<ChatEventLog> events = LogicDeleteManager.execWithoutLogicDelete(() ->
+                    chatEventLogMapper.selectListByQuery(QueryWrapper.create()
+                            .select("id")
+                            .eq(ChatEventLog::getIsDelete, 1)
+                            .lt(ChatEventLog::getUpdateTime, cutoff)
+                            .orderBy(ChatEventLog::getId, true)
+                            .limit(0, EVENT_PURGE_BATCH_SIZE)));
+            if (events == null || events.isEmpty()) {
+                break;
+            }
+            List<Long> ids = events.stream().map(ChatEventLog::getId).toList();
+            int deleted = LogicDeleteManager.execWithoutLogicDelete(() ->
+                    chatEventLogMapper.deleteByQuery(QueryWrapper.create()
+                            .in(ChatEventLog::getId, ids)
+                            .eq(ChatEventLog::getIsDelete, 1)
+                            .lt(ChatEventLog::getUpdateTime, cutoff)));
+            totalDeleted += deleted;
+            if (deleted == 0 || events.size() < EVENT_PURGE_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (totalDeleted > 0) {
+            log.info("过期事件清理完成: purged={}", totalDeleted);
+        }
     }
 
     private void cleanupApps(LocalDateTime cutoff) {

@@ -1,11 +1,13 @@
 package com.yeyuchunlan.codeloombackend.generation.memory;
 
+import cn.hutool.json.JSONUtil;
 import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.TokenCountEstimator;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,7 +18,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,16 +28,22 @@ class ToolResultMicroCompactorTest {
 
     private ToolResultMicroCompactor compactor;
     private MemoryProperties properties;
+    private TokenCountEstimator estimator;
     private ChatMemoryStore store;
 
     @BeforeEach
     void setUp() {
         compactor = new ToolResultMicroCompactor();
         properties = new MemoryProperties();
-        properties.setKeepRecentToolResults(1);
-        properties.setMicroCompactMinChars(10);
+        properties.setMaxTokens(100);
+        properties.setCompactTriggerRatio(0.5);
+        properties.setKeepRecentTurns(1);
+        properties.setMicroCompactMinChars(20);
+        estimator = mock(TokenCountEstimator.class);
+        when(estimator.estimateTokenCountInMessages(any())).thenReturn(100);
         store = mock(ChatMemoryStore.class);
         ReflectionTestUtils.setField(compactor, "memoryProperties", properties);
+        ReflectionTestUtils.setField(compactor, "tokenCountEstimator", estimator);
     }
 
     private static AiMessage aiCall(String id, String name, String args) {
@@ -47,13 +54,55 @@ class ToolResultMicroCompactorTest {
         return ToolExecutionResultMessage.from(id, name, text);
     }
 
+    private static List<ChatMessage> turn(String userId, List<ChatMessage> body) {
+        List<ChatMessage> messages = new ArrayList<>();
+        messages.add(UserMessage.from(userId));
+        messages.addAll(body);
+        messages.add(AiMessage.from("完成 " + userId));
+        return messages;
+    }
+
+    private static List<ChatMessage> toolTurn(String id, String tool, String args, String result) {
+        return turn(id, List.of(aiCall("call-" + id, tool, args), toolResult("call-" + id, tool, result)));
+    }
+
+    private static List<ChatMessage> conversation(List<List<ChatMessage>> turns) {
+        List<ChatMessage> messages = new ArrayList<>();
+        turns.forEach(messages::addAll);
+        return messages;
+    }
+
+    private static List<ChatMessage> twoTurns(String tool, String args, String result) {
+        return conversation(List.of(
+                toolTurn("old", tool, args, result),
+                turn("recent", List.of())));
+    }
+
+    private static List<ChatMessage> withRecentTurns(List<ChatMessage> oldTurn, int recentCount) {
+        List<List<ChatMessage>> turns = new ArrayList<>();
+        turns.add(oldTurn);
+        for (int i = 0; i < recentCount; i++) {
+            turns.add(turn("recent-" + i, List.of()));
+        }
+        return conversation(turns);
+    }
+
+    private String compactedResult(List<ChatMessage> messages, String id) {
+        List<ChatMessage> compacted = compactor.compactIfNeeded(messages);
+        return compacted.stream()
+                .filter(ToolExecutionResultMessage.class::isInstance)
+                .map(ToolExecutionResultMessage.class::cast)
+                .filter(message -> message.id().equals(id))
+                .findFirst()
+                .orElseThrow()
+                .text();
+    }
+
     @Test
     void compactAndPersist_开关关闭_不访问存储() {
         properties.setMicroCompactEnabled(false);
 
-        boolean changed = compactor.compactAndPersist(1L, store);
-
-        assertThat(changed).isFalse();
+        assertThat(compactor.compactAndPersist(1L, store)).isFalse();
         verifyNoInteractions(store);
     }
 
@@ -68,193 +117,220 @@ class ToolResultMicroCompactorTest {
     }
 
     @Test
-    void compactAndPersist_工具结果不超过保留数_不写回() {
-        List<ChatMessage> messages = List.of(
-                aiCall("r1", "readFile", "{\"relativeFilePath\":\"a\"}"),
-                toolResult("r1", "readFile", "x".repeat(50)));
+    void 未达到水位_不改写历史消息() {
+        when(estimator.estimateTokenCountInMessages(any())).thenReturn(50);
+        List<ChatMessage> messages = twoTurns(
+                "readFile", "{\"relativeFilePath\":\"src/App.vue\"}", "x".repeat(1000));
         when(store.getMessages(1L)).thenReturn(messages);
 
+        assertThat(compactor.compactIfNeeded(messages)).isSameAs(messages);
         assertThat(compactor.compactAndPersist(1L, store)).isFalse();
         verify(store, never()).updateMessages(any(), any());
     }
 
     @Test
-    void compactAndPersist_旧结果超长且在白名单_替换为占位符并写回() {
-        AiMessage ai1 = aiCall("r1", "readFile", "{\"relativeFilePath\":\"src/A.vue\"}");
-        ToolExecutionResultMessage oldResult = toolResult("r1", "readFile", "x".repeat(50));
-        AiMessage ai2 = aiCall("r2", "readFile", "{\"relativeFilePath\":\"src/B.vue\"}");
-        ToolExecutionResultMessage recentResult = toolResult("r2", "readFile", "y".repeat(50));
-        List<ChatMessage> messages = List.of(ai1, oldResult, ai2, recentResult);
-        when(store.getMessages(1L)).thenReturn(messages);
+    void 达到水位_只压较早完整轮次_最近轮次原文不变() {
+        properties.setKeepRecentTurns(2);
+        List<ChatMessage> oldResult = List.of(
+                aiCall("call-old", "readFile", "{\"relativeFilePath\":\"src/App.vue\"}"),
+                toolResult("call-old", "readFile",
+                        "[文件 src/App.vue，共 400 行，本次 1-200 行]\n" + "代码\n".repeat(1000)));
+        List<ChatMessage> messages = withRecentTurns(turn("old", oldResult), 2);
+        List<ChatMessage> recentMessages = new ArrayList<>(messages);
+        recentMessages.addAll(turn("latest", List.of()));
+        messages = recentMessages;
 
-        boolean changed = compactor.compactAndPersist(1L, store);
+        List<ChatMessage> compacted = compactor.compactIfNeeded(messages);
 
-        assertThat(changed).isTrue();
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<ChatMessage>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(store).updateMessages(eq(1L), captor.capture());
-        List<ChatMessage> written = captor.getValue();
-        assertThat(written).hasSize(4);
-        assertThat(written.get(0)).isSameAs(ai1);
-        assertThat(written.get(2)).isSameAs(ai2);
-        assertThat(written.get(3)).isSameAs(recentResult);
-        ToolExecutionResultMessage compacted = (ToolExecutionResultMessage) written.get(1);
-        assertThat(compacted.id()).isEqualTo("r1");
-        assertThat(compacted.toolName()).isEqualTo("readFile");
-        assertThat(compacted.text())
-                .contains("已读取文件 src/A.vue")
-                .contains("readFile");
+        assertThat(compacted).isNotSameAs(messages);
+        ToolExecutionResultMessage old = (ToolExecutionResultMessage) compacted.get(2);
+        assertThat(old.text())
+                .contains("src/App.vue")
+                .contains("共 400 行")
+                .contains("数据库保留完整内容")
+                .doesNotContain("重新调用");
+        assertThat(compacted.subList(compacted.size() - 6, compacted.size()))
+                .isEqualTo(messages.subList(messages.size() - 6, messages.size()));
     }
 
     @Test
-    void compactAndPersist_旧结果未超过最小字符数_不压缩() {
-        List<ChatMessage> messages = List.of(
-                aiCall("r1", "readFile", "{}"),
-                toolResult("r1", "readFile", "x".repeat(10)),
-                aiCall("r2", "readFile", "{}"),
-                toolResult("r2", "readFile", "y".repeat(50)));
-        when(store.getMessages(1L)).thenReturn(messages);
+    void writeFile旧轮次_压缩文件内容参数但保留调用配对() {
+        String content = "const x = 1;\n".repeat(1000);
+        String args = JSONUtil.createObj()
+                .set("relativeFilePath", "src/App.vue")
+                .set("content", content)
+                .toString();
+        List<ChatMessage> messages = twoTurns("writeFile", args, "文件写入成功: src/App.vue");
 
-        assertThat(compactor.compactAndPersist(1L, store)).isFalse();
-        verify(store, never()).updateMessages(any(), any());
+        List<ChatMessage> compacted = compactor.compactIfNeeded(messages);
+
+        AiMessage oldCall = (AiMessage) compacted.get(1);
+        ToolExecutionRequest request = oldCall.toolExecutionRequests().get(0);
+        assertThat(request.id()).isEqualTo("call-old");
+        assertThat(request.name()).isEqualTo("writeFile");
+        assertThat(request.arguments())
+                .contains("src/App.vue")
+                .contains("历史写入内容已省略")
+                .doesNotContain(content);
+        assertThat(((ToolExecutionResultMessage) compacted.get(2)).id()).isEqualTo("call-old");
+        assertThat(((ToolExecutionResultMessage) compacted.get(2)).text()).contains("写入成功");
     }
 
     @Test
-    void compactAndPersist_非白名单工具_不压缩() {
-        List<ChatMessage> messages = List.of(
-                aiCall("r1", "writeFile", "{}"),
-                toolResult("r1", "writeFile", "x".repeat(50)),
-                aiCall("r2", "readFile", "{}"),
-                toolResult("r2", "readFile", "y".repeat(50)));
-        when(store.getMessages(1L)).thenReturn(messages);
+    void editFile旧轮次_压缩新旧片段参数() {
+        String oldString = "旧代码\n".repeat(500);
+        String newString = "新代码\n".repeat(500);
+        String args = JSONUtil.createObj()
+                .set("relativeFilePath", "src/App.vue")
+                .set("oldString", oldString)
+                .set("newString", newString)
+                .toString();
 
-        assertThat(compactor.compactAndPersist(1L, store)).isFalse();
+        List<ChatMessage> compacted = compactor.compactIfNeeded(
+                twoTurns("editFile", args, "文件修改成功"));
+
+        String compactedArgs = ((AiMessage) compacted.get(1)).toolExecutionRequests().get(0).arguments();
+        assertThat(compactedArgs)
+                .contains("src/App.vue")
+                .contains("历史旧片段已省略")
+                .contains("历史新片段已省略")
+                .doesNotContain(oldString)
+                .doesNotContain(newString);
     }
 
     @Test
-    void compactAndPersist_保留最近N条原文() {
-        properties.setKeepRecentToolResults(2);
-        List<ChatMessage> messages = new ArrayList<>();
-        for (int i = 1; i <= 4; i++) {
-            messages.add(aiCall("r" + i, "searchFiles", "{}"));
-            messages.add(toolResult("r" + i, "searchFiles", "x".repeat(50)));
+    void readFile摘要_保留路径与读取范围() {
+        String original = "[文件 src/App.vue，共 400 行，本次 1-200 行]\n" + "a".repeat(5000);
+
+        String summary = compactedResult(
+                twoTurns("readFile", "{\"relativeFilePath\":\"src/App.vue\"}", original), "call-old");
+
+        assertThat(summary)
+                .contains("src/App.vue")
+                .contains("共 400 行")
+                .contains("本次 1-200 行")
+                .doesNotContain("重新调用");
+    }
+
+    @Test
+    void listFiles摘要_保留目录数量与少量路径() {
+        StringBuilder original = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            original.append("src/components/feature-").append(i).append("/VeryLongComponentName").append(i)
+                    .append(".vue\n");
         }
-        when(store.getMessages(1L)).thenReturn(messages);
 
-        boolean changed = compactor.compactAndPersist(1L, store);
+        String summary = compactedResult(
+                twoTurns("listFiles", "{\"relativeDirPath\":\"src\"}", original.toString()), "call-old");
 
-        assertThat(changed).isTrue();
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<ChatMessage>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(store).updateMessages(eq(1L), captor.capture());
-        List<ChatMessage> written = captor.getValue();
-        assertThat(((ToolExecutionResultMessage) written.get(1)).text()).contains("已搜索文件内容");
-        assertThat(((ToolExecutionResultMessage) written.get(3)).text()).contains("已搜索文件内容");
-        assertThat(((ToolExecutionResultMessage) written.get(5)).text()).isEqualTo("x".repeat(50));
-        assertThat(((ToolExecutionResultMessage) written.get(7)).text()).isEqualTo("x".repeat(50));
+        assertThat(summary)
+                .contains("src")
+                .contains("共 40 个路径")
+                .contains("feature-0")
+                .doesNotContain("feature-39");
     }
 
     @Test
-    void 占位符_readFile带路径() {
-        assertPlaceholder("readFile", "{\"relativeFilePath\":\"src/App.vue\"}",
-                "[已读取文件 src/App.vue，内容已省略；如需内容请重新调用 readFile]");
+    void searchFiles摘要_保留查询与少量命中() {
+        String original = "src/a.vue:1: const foo = 1\n".repeat(100);
+
+        String summary = compactedResult(
+                twoTurns("searchFiles", "{\"pattern\":\"foo\"}", original), "call-old");
+
+        assertThat(summary)
+                .contains("pattern=foo")
+                .contains("结果 100 行")
+                .contains("src/a.vue:1")
+                .doesNotContain("重新调用");
     }
 
     @Test
-    void 占位符_readFile无路径() {
-        assertPlaceholder("readFile", "{}",
-                "[已读取文件，内容已省略；如需内容请重新调用 readFile]");
-        assertPlaceholder("readFile", "not-json",
-                "[已读取文件，内容已省略；如需内容请重新调用 readFile]");
+    void searchImages摘要_保留查询与图片地址() {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < 20; i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append("{\"title\":\"图片").append(i)
+                    .append("\",\"url\":\"https://example.com/image-").append(i).append(".jpg\"}");
+        }
+        json.append(']');
+
+        String summary = compactedResult(
+                twoTurns("searchImages", "{\"query\":\"咖啡店\"}", json.toString()), "call-old");
+
+        assertThat(summary)
+                .contains("query=咖啡店")
+                .contains("共 20 条")
+                .contains("https://example.com/image-0.jpg")
+                .doesNotContain("image-10.jpg");
     }
 
     @Test
-    void 占位符_listFiles带路径() {
-        assertPlaceholder("listFiles", "{\"relativeDirPath\":\"src\"}",
-                "[已列出目录 src 的文件清单，内容已省略；可重新调用 listFiles]");
+    void readUrl摘要_保留地址与标题() {
+        String original = "标题：示例文章\n\n" + "正文".repeat(3000);
+
+        String summary = compactedResult(
+                twoTurns("readUrl", "{\"url\":\"https://example.com/a\"}", original), "call-old");
+
+        assertThat(summary)
+                .contains("https://example.com/a")
+                .contains("示例文章")
+                .contains("正文已省略");
     }
 
     @Test
-    void 占位符_旧工具名readDir无路径() {
-        assertPlaceholder("readDir", "{}",
-                "[已列出目录文件清单，内容已省略；可重新调用 listFiles]");
+    void 错误结果_保持原文() {
+        String error = "错误：文件不存在或不是文件 - src/missing.vue";
+
+        assertThat(compactedResult(
+                twoTurns("readFile", "{\"relativeFilePath\":\"src/missing.vue\"}", error), "call-old"))
+                .isEqualTo(error);
     }
 
     @Test
-    void 占位符_searchFiles() {
-        assertPlaceholder("searchFiles", "{\"pattern\":\"foo\"}",
-                "[已搜索文件内容，结果已省略；如需结果请重新调用 searchFiles]");
+    void 非结果白名单_结果保持原文() {
+        String result = "网页搜索摘要".repeat(500);
+
+        assertThat(compactedResult(
+                twoTurns("searchWeb", "{\"query\":\"test\"}", result), "call-old"))
+                .isEqualTo(result);
     }
 
     @Test
-    void 占位符_searchImages与旧工具名searchPhotos() {
-        assertPlaceholder("searchImages", "{\"query\":\"cat\"}",
-                "[已搜索图片，结果已省略；如需图片请重新调用 searchImages]");
-        assertPlaceholder("searchPhotos", "{\"query\":\"cat\"}",
-                "[已搜索图片，结果已省略；如需图片请重新调用 searchImages]");
+    void 连续压缩_已压缩结果保持不变() {
+        List<ChatMessage> messages = twoTurns("readFile", "{\"relativeFilePath\":\"src/App.vue\"}",
+                "[文件 src/App.vue，共 400 行，本次 1-200 行]\n" + "代码\n".repeat(1000));
+
+        List<ChatMessage> once = compactor.compactIfNeeded(messages);
+        List<ChatMessage> twice = compactor.compactIfNeeded(once);
+
+        assertThat(twice).isSameAs(once);
+        assertThat(((ToolExecutionResultMessage) twice.get(2)).text())
+                .isEqualTo(((ToolExecutionResultMessage) once.get(2)).text());
     }
 
     @Test
-    void 占位符_readUrl() {
-        assertPlaceholder("readUrl", "{\"url\":\"https://example.com\"}",
-                "[已阅读网页，正文已省略；如需内容请重新调用 readUrl]");
-    }
+    void 连续压缩_已替换的参数占位符保持不变() {
+        String content = "const x = 1;\n".repeat(1000);
+        String writeArgs = JSONUtil.createObj()
+                .set("relativeFilePath", "src/App.vue")
+                .set("content", content)
+                .toString();
+        String editArgs = JSONUtil.createObj()
+                .set("relativeFilePath", "src/App.vue")
+                .set("oldString", "旧代码\n".repeat(500))
+                .set("newString", "新代码\n".repeat(500))
+                .toString();
+        for (String args : List.of(writeArgs, editArgs)) {
+            String tool = args.equals(writeArgs) ? "writeFile" : "editFile";
+            List<ChatMessage> once = compactor.compactIfNeeded(
+                    twoTurns(tool, args, "文件操作成功"));
+            List<ChatMessage> twice = compactor.compactIfNeeded(once);
 
-    @Test
-    void 占位符_未识别工具_使用通用文案() {
-        properties.setMicroCompactTools(List.of("customTool"));
-        assertPlaceholder("customTool", "{}", "[已执行 customTool，结果已省略]");
-    }
-
-    @Test
-    void 占位符_路径字段兼容path与空白路径() {
-        assertPlaceholder("readFile", "{\"path\":\"docs/a.md\"}",
-                "[已读取文件 docs/a.md，内容已省略；如需内容请重新调用 readFile]");
-        assertPlaceholder("readFile", "{\"relativeFilePath\":\"  \",\"relativeDirPath\":\"lib\"}",
-                "[已读取文件 lib，内容已省略；如需内容请重新调用 readFile]");
-    }
-
-    @Test
-    void 非工具消息_原样保留() {
-        UserMessage user = UserMessage.from("hello");
-        AiMessage ai = AiMessage.from("world");
-        List<ChatMessage> messages = List.of(
-                user, ai,
-                aiCall("r1", "readFile", "{}"),
-                toolResult("r1", "readFile", "x".repeat(50)),
-                aiCall("r2", "readFile", "{}"),
-                toolResult("r2", "readFile", "y".repeat(50)));
-        when(store.getMessages(1L)).thenReturn(messages);
-
-        compactor.compactAndPersist(1L, store);
-
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<ChatMessage>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(store).updateMessages(eq(1L), captor.capture());
-        assertThat(captor.getValue().get(0)).isSameAs(user);
-        assertThat(captor.getValue().get(1)).isSameAs(ai);
-    }
-
-    private void assertPlaceholder(String toolName, String args, String expectedText) {
-        List<ChatMessage> messages = List.of(
-                aiCall("r1", toolName, args),
-                toolResult("r1", toolName, "x".repeat(50)),
-                aiCall("r2", toolName, args),
-                toolResult("r2", toolName, "y".repeat(50)));
-        ChatMemoryStore localStore = mock(ChatMemoryStore.class);
-        when(localStore.getMessages(1L)).thenReturn(messages);
-
-        boolean changed = compactor.compactAndPersist(1L, localStore);
-
-        assertThat(changed).isTrue();
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<ChatMessage>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(localStore).updateMessages(eq(1L), captor.capture());
-        ToolExecutionResultMessage compacted = (ToolExecutionResultMessage) captor.getValue().get(1);
-        assertThat(compacted.text()).isEqualTo(expectedText);
+            assertThat(twice).isSameAs(once);
+            assertThat(((AiMessage) twice.get(1)).toolExecutionRequests().get(0).arguments())
+                    .isEqualTo(((AiMessage) once.get(1)).toolExecutionRequests().get(0).arguments());
+        }
     }
 }

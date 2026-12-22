@@ -76,11 +76,12 @@ create table if not exists chat_event_log
     toolCalls        longtext     null comment 'TOOL_ROUND：整轮工具调用 JSON 数组 [{id,name,arguments}]',
     toolCallId       varchar(64)  null comment 'TOOL_RESULT：工具调用 id',
     toolName         varchar(64)  null comment 'TOOL_RESULT：工具名称',
-    toolResult       longtext     null comment 'TOOL_RESULT：结果（写库前截断 32KB）',
+    toolResult       longtext     null comment 'TOOL_RESULT：工具返回完整结果',
     summaryUpToId    bigint       null comment 'CONTEXT_SUMMARY：摘要覆盖到的最大事件 id（回放边界）',
     userId           bigint       not null comment '用户 id',
     createTime       datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime       datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete         tinyint  default 0 not null comment '是否删除',
-    index idx_appId_id (appId, id)
+    index idx_appId_id (appId, id),
+    index idx_isDelete_updateTime (isDelete, updateTime)
 ) comment '聊天事件日志' collate = utf8mb4_unicode_ci;

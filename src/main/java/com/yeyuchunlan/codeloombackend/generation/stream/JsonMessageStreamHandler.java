@@ -94,7 +94,7 @@ public class JsonMessageStreamHandler {
                         return;
                     }
                     try {
-                        chatEventLogService.deleteOlderThan(appId, memoryProperties.getKeepEvents());
+                        chatEventLogService.softDeleteOlderThan(appId, memoryProperties.getKeepEvents());
                     } catch (Exception e) {
                         log.warn("事件日志清理失败, appId={}", appId, e);
                     }

@@ -113,7 +113,7 @@ class JsonMessageStreamHandlerTest {
         TurnAccumulator acc = captureFlushed();
         assertThat(acc.getDisplay()).isEqualTo("hello");
         assertThat(acc.getModelText()).isEqualTo("hello");
-        verify(eventService).deleteOlderThan(10L, 123);
+        verify(eventService).softDeleteOlderThan(10L, 123);
     }
 
     @Test
@@ -332,7 +332,7 @@ class JsonMessageStreamHandlerTest {
         collect(handle(Flux.just(aiChunk("x")), new AtomicBoolean()));
 
         verify(turnFlushService).flushSuccess(any());
-        verify(eventService).deleteOlderThan(10L, 123);
+        verify(eventService).softDeleteOlderThan(10L, 123);
     }
 
     @Test
@@ -342,18 +342,18 @@ class JsonMessageStreamHandlerTest {
         List<String> out = collect(handle(Flux.just(aiChunk("x")), new AtomicBoolean()));
 
         assertThat(out).containsExactly("x");
-        verify(eventService, never()).deleteOlderThan(anyLong(), anyInt());
+        verify(eventService, never()).softDeleteOlderThan(anyLong(), anyInt());
     }
 
     @Test
     void doOnComplete_清理旧事件异常_流仍正常完成() {
-        doThrow(new RuntimeException("clean fail")).when(eventService).deleteOlderThan(anyLong(), anyInt());
+        doThrow(new RuntimeException("clean fail")).when(eventService).softDeleteOlderThan(anyLong(), anyInt());
 
         List<String> out = collect(handle(Flux.just(aiChunk("x")), new AtomicBoolean()));
 
         assertThat(out).containsExactly("x");
         verify(turnFlushService).flushSuccess(any());
-        verify(eventService).deleteOlderThan(10L, 123);
+        verify(eventService).softDeleteOlderThan(10L, 123);
     }
 
     @Test

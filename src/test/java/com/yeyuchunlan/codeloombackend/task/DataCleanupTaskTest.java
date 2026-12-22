@@ -11,11 +11,13 @@ import com.yeyuchunlan.codeloombackend.mapper.ChatEventLogMapper;
 import com.yeyuchunlan.codeloombackend.mapper.ChatHistoryMapper;
 import com.yeyuchunlan.codeloombackend.mapper.UserMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.App;
+import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
 import com.yeyuchunlan.codeloombackend.model.entity.User;
 import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -104,6 +106,25 @@ class DataCleanupTaskTest {
             verify(cosManager, never()).deleteByPrefix(any());
             verify(appMapper, never()).deleteById(any());
             verify(userMapper, never()).deleteById(any());
+        }
+    }
+
+    @Test
+    void cleanup_过期逻辑删除事件_物理删除() {
+        ChatEventLog event = ChatEventLog.builder().id(1001L).build();
+        when(chatEventLogMapper.selectListByQuery(any(QueryWrapper.class))).thenReturn(List.of(event));
+        when(chatEventLogMapper.deleteByQuery(any(QueryWrapper.class))).thenReturn(1);
+        when(appMapper.selectListByQuery(any(QueryWrapper.class))).thenReturn(List.of());
+        when(userMapper.selectListByQuery(any(QueryWrapper.class))).thenReturn(List.of());
+        try (MockedStatic<LogicDeleteManager> logic = mockStatic(LogicDeleteManager.class)) {
+            stubLogicDelete(logic);
+
+            task.cleanup();
+
+            ArgumentCaptor<QueryWrapper> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+            verify(chatEventLogMapper).deleteByQuery(captor.capture());
+            String sql = captor.getValue().toSQL();
+            assertThat(sql).contains("isDelete").contains("updateTime").contains("1001");
         }
     }
 

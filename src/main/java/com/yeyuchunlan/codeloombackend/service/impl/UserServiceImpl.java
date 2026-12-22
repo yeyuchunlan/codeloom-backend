@@ -29,7 +29,6 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.util.DigestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
@@ -62,9 +61,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
 
     // BCrypt 只取前 72 字节，超长部分会被静默忽略
     private static final int MAX_PASSWORD_BYTES = 72;
-
-    // 历史密码摘要格式（md5(SALT + 明文)），仅用于登录校验兼容与登录后升级
-    private static final String LEGACY_MD5_SALT = "yupi";
 
     @Resource
     @Lazy
@@ -138,23 +134,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
     }
 
     private boolean matchesPassword(String rawPassword, String storedPassword) {
-        if (StrUtil.isBlank(storedPassword)) {
-            return false;
-        }
-        if (isBcryptHash(storedPassword)) {
-            return BCrypt.checkpw(rawPassword, storedPassword);
-        }
-        return storedPassword.equals(encryptLegacyPassword(rawPassword));
+        return StrUtil.isNotBlank(storedPassword)
+                && isBcryptHash(storedPassword)
+                && BCrypt.checkpw(rawPassword, storedPassword);
     }
 
     private boolean isBcryptHash(String storedPassword) {
         return storedPassword.startsWith("$2a$")
                 || storedPassword.startsWith("$2b$")
                 || storedPassword.startsWith("$2y$");
-    }
-
-    private String encryptLegacyPassword(String rawPassword) {
-        return DigestUtils.md5DigestAsHex((LEGACY_MD5_SALT + rawPassword).getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
@@ -185,14 +173,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>  implements U
         User user = this.mapper.selectOneByQuery(queryWrapper);
         if (user == null || !matchesPassword(userPassword, user.getUserPassword())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
-        }
-        // 历史 MD5 摘要在登录成功后升级为 BCrypt
-        if (!isBcryptHash(user.getUserPassword())) {
-            User upgradeUser = new User();
-            upgradeUser.setId(user.getId());
-            upgradeUser.setUserPassword(getEncryptPassword(userPassword));
-            upgradeUser.setUpdateTime(LocalDateTime.now());
-            this.updateById(upgradeUser);
         }
         request.getSession().setAttribute(USER_LOGIN_STATE, user);
         return this.getLoginUserVO(user);

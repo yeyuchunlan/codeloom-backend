@@ -52,36 +52,33 @@ knife4j:
 # 会话记忆配置
 codeloom:
   memory:
-    # token：按 token 预算滑窗（默认）；message：按条数
-    window-mode: token
     # token 模式预算（含 system 与 thinking；不含工具 schema/输出预算/请求开销）
     # 按模型 1M 上下文、384K 最大输出核算：300000 约占窗口 30%，算上输出上限仍有余量；
     # 缓存命中价仅为未命中的 1/30~1/50，稳定的长前缀比频繁滑窗更省钱，故预算不宜过小
     max-tokens: 300000
-    # 仅本地分词器名（jtokkit 内嵌词表），用于估算 token，不调用该模型、不联网不花钱；
-    # DeepSeek 无公开分词器，用 gpt-4o 的 o200k 词表近似；不能填 deepseek 模型名（会抛 unknown model）
-    token-estimator-model: gpt-4o
+    # token 估算只在本地计数，不调用模型、不联网：
+    # type=huggingface 加载标准 tokenizer.json（可换 DeepSeek、Qwen、Llama 等）；
+    # type=jtokkit 使用 jtokkit 内置 OpenAI 词表近似
+    token-estimator:
+      type: huggingface
+      tokenizer: classpath:tokenizers/deepseek-v4.1-flash/tokenizer.json
+      # 仅 type=jtokkit 时使用
+      model-name: gpt-4o
     # 把 AiMessage.thinking() 计入估算。带 tools 的请求会回传并拼接 reasoning_content，必须开启；
     # 换用不回传思考的模型时，与模型侧 send-thinking 一起关闭
     count-thinking-tokens: true
-    # message 模式窗口条数
-    max-messages-vue: 160
-    max-messages-default: 20
     # Redis 为空时回放的硬上限（与 keep-events 对齐，实际由 token 预算决定，见回放实现）
     replay-max-events: 3000
-    # 每应用保留的事件条数（物理删除更早的）
+    # 每应用保留的活跃事件条数（更早的标记逻辑删除，到期后由清理任务物理删除）
     keep-events: 3000
-    # 工具结果写库前的截断长度（只影响 DB 与回放副本，不影响模型当轮看到的内容）
-    # 各工具返回值上界约 16k（readFile），32768 留一倍余量；上下文护栏在 readFile 侧（大小预检 + 二进制嗅探 + 16000 字符切片上限）
-    tool-result-max-chars: 32768
     # ---- 工具结果微压缩（不调模型）----
-    # 旧 readFile/listFiles/searchFiles 等结果替换为占位符，保留最近 N 条原文；readDir/searchPhotos 为旧工具名，兼容历史记忆
+    # 上下文超过 compact-trigger-ratio 后，批量压缩较早完整轮次；最近 keep-recent-turns 轮保持原文
     micro-compact-enabled: true
-    keep-recent-tool-results: 8
+    # 替换后的摘要至少比原文少这么多字符才实际替换
     micro-compact-min-chars: 300
-    micro-compact-tools: readFile,listFiles,searchFiles,searchImages,readUrl,readDir,searchPhotos
+    micro-compact-tools: readFile,listFiles,searchFiles,searchImages,readUrl
     # ---- 摘要压缩（调 summary-chat-model）----
-    # 估算 token 超过 max-tokens × compact-trigger-ratio 时触发；换模型只改 max-tokens，阈值自动跟随
+    # 微压缩后仍超过该水位时调用模型摘要；换模型只改 max-tokens，阈值自动跟随
     # 0.8：窗口 1M 且缓存命中极便宜，压缩会重写前缀导致缓存未命中，故宜晚不宜频
     compact-enabled: true
     compact-trigger-ratio: 0.8

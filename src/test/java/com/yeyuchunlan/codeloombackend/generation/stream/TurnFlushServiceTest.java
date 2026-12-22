@@ -1,6 +1,5 @@
 package com.yeyuchunlan.codeloombackend.generation.stream;
 
-import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
 import com.yeyuchunlan.codeloombackend.generation.message.ToolRoundMessage;
 import com.yeyuchunlan.codeloombackend.mapper.AppMapper;
 import com.yeyuchunlan.codeloombackend.model.entity.ChatEventLog;
@@ -33,20 +32,15 @@ class TurnFlushServiceTest {
     private ChatHistoryService chatHistoryService;
     private ChatEventLogService eventService;
     private AppMapper appMapper;
-    private MemoryProperties properties;
-
     @BeforeEach
     void setUp() {
         service = new TurnFlushService();
         chatHistoryService = mock(ChatHistoryService.class);
         eventService = mock(ChatEventLogService.class);
         appMapper = mock(AppMapper.class);
-        properties = new MemoryProperties();
-        properties.setToolResultMaxChars(100);
         ReflectionTestUtils.setField(service, "chatHistoryService", chatHistoryService);
         ReflectionTestUtils.setField(service, "chatEventLogService", eventService);
         ReflectionTestUtils.setField(service, "appMapper", appMapper);
-        ReflectionTestUtils.setField(service, "memoryProperties", properties);
         when(appMapper.selectCountByQuery(any())).thenReturn(1L);
         when(eventService.saveBatchEvents(anyList())).thenReturn(true);
     }
@@ -227,18 +221,17 @@ class TurnFlushServiceTest {
     }
 
     @Test
-    void flush_工具结果超长_按配置截断并提示() {
-        properties.setToolResultMaxChars(10);
+    void flush_工具结果超长_完整写入事件() {
         TurnAccumulator acc = accumulator();
         acc.addRound("t", List.of(), null);
-        acc.addResult("c1", "readFile", "1234567890ABC");
+        String result = "1234567890".repeat(1000);
+        acc.addResult("c1", "readFile", result);
         acc.addResult("c2", "readFile", null);
 
         service.flushSuccess(acc);
 
         List<ChatEventLog> events = captureEvents();
-        assertThat(events.get(2).getToolResult())
-                .isEqualTo("1234567890\n...[内容过长已截断，如需完整内容请重新调用 readFile 读取该文件]");
+        assertThat(events.get(2).getToolResult()).isEqualTo(result);
         assertThat(events.get(3).getToolResult()).isNull();
     }
 

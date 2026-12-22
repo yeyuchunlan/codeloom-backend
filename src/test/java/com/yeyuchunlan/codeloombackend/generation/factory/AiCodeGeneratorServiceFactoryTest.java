@@ -1,7 +1,6 @@
 package com.yeyuchunlan.codeloombackend.generation.factory;
 
 import com.yeyuchunlan.codeloombackend.generation.config.MemoryProperties;
-import com.yeyuchunlan.codeloombackend.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.ChatMemory;
@@ -64,8 +63,8 @@ class AiCodeGeneratorServiceFactoryTest {
         ReflectionTestUtils.setField(factory, "tokenCountEstimator", estimator);
     }
 
-    private ChatMemory buildMemory(long appId, CodeGenTypeEnum type) {
-        return ReflectionTestUtils.invokeMethod(factory, "buildChatMemory", appId, type);
+    private ChatMemory buildMemory(long appId) {
+        return ReflectionTestUtils.invokeMethod(factory, "buildChatMemory", appId);
     }
 
     private static List<ChatMessage> userMessages(int count) {
@@ -77,52 +76,9 @@ class AiCodeGeneratorServiceFactoryTest {
     }
 
     @Test
-    void message模式_Vue项目按Vue条数窗口滑窗() {
-        properties.setWindowMode("message");
-        properties.setMaxMessagesVue(2);
-        properties.setMaxMessagesDefault(10);
-        ChatMemory memory = buildMemory(99L, CodeGenTypeEnum.VUE_PROJECT);
-
-        memory.add(userMessages(5));
-
-        assertThat(memory.id()).isEqualTo(99L);
-        assertThat(memory.messages()).hasSize(2);
-        assertThat(((UserMessage) memory.messages().get(0)).singleText()).isEqualTo("msg3");
-        assertThat(((UserMessage) memory.messages().get(1)).singleText()).isEqualTo("msg4");
-    }
-
-    @Test
-    void message模式_HTML与多文件按默认条数窗口滑窗() {
-        properties.setWindowMode("message");
-        properties.setMaxMessagesVue(10);
-        properties.setMaxMessagesDefault(3);
-
-        ChatMemory htmlMemory = buildMemory(1L, CodeGenTypeEnum.HTML);
-        htmlMemory.add(userMessages(5));
-        ChatMemory multiMemory = buildMemory(2L, CodeGenTypeEnum.MULTI_FILE);
-        multiMemory.add(userMessages(5));
-
-        assertThat(htmlMemory.messages()).hasSize(3);
-        assertThat(multiMemory.messages()).hasSize(3);
-    }
-
-    @Test
-    void message模式_忽略大小写() {
-        properties.setWindowMode("MESSAGE");
-        properties.setMaxMessagesDefault(2);
-        properties.setMaxMessagesVue(2);
-
-        ChatMemory memory = buildMemory(1L, CodeGenTypeEnum.HTML);
-        memory.add(userMessages(4));
-
-        assertThat(memory.messages()).hasSize(2);
-    }
-
-    @Test
-    void token模式_按token预算保留最近消息() {
-        properties.setWindowMode("token");
+    void 按token预算保留最近消息() {
         properties.setMaxTokens(3);
-        ChatMemory memory = buildMemory(7L, CodeGenTypeEnum.HTML);
+        ChatMemory memory = buildMemory(7L);
 
         memory.add(userMessages(5));
 
